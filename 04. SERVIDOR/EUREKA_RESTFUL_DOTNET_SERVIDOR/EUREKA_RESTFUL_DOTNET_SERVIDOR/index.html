@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Servidor EurekaBank Monster REST</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+
+<!-- ===================== Login del panel ===================== -->
+<section id="vistaLogin" class="vista-login">
+  <div class="login-caja">
+    <div class="login-foto">
+      <img src="monster.jpg" alt="Monster">
+      <div class="login-leyenda"><span>M O N S T E R</span><strong>$ EurekaBank</strong><small>Panel del servidor REST · Web API 2 + SQL Server</small></div>
+    </div>
+    <form id="fLogin" class="login-form" autocomplete="off">
+      <h2>Panel de control</h2>
+      <p class="tenue">Inicie sesión con un empleado de la BD (monster / monster69).</p>
+      <label for="usr">Usuario</label>
+      <input id="usr" value="monster" autocomplete="username">
+      <label for="clv">Clave</label>
+      <input id="clv" type="password" autocomplete="current-password" autofocus>
+      <div class="intentos">Intentos:
+        <span class="carita viva">👾</span><span class="carita viva">👾</span><span class="carita viva">👾</span>
+        <span class="estado mini" id="estadoLogin"><span class="punto"></span><span class="txt">Comprobando…</span></span>
+      </div>
+      <div class="error" id="errLogin" hidden></div>
+      <button id="btnLogin">INGRESAR</button>
+    </form>
+  </div>
+</section>
+
+<!-- ===================== Panel (después del login) ===================== -->
+<section id="vistaApp" hidden>
+  <header>
+    <img src="monster.jpg" class="monster" alt="Monster">
+    <h1>EUREKA_RESTFUL_DOTNET_SERVIDOR <small>Servidor REST EurekaBank Monster · Web API 2 + SQL Server · Grupo 1 · NRC 36884</small></h1>
+    <div class="estado" id="estado"><span class="punto"></span><span id="txtEstado">Conectando…</span></div>
+    <div class="usuario"><span id="lblUsuario"></span><button id="btnSalir" class="secundario">Cerrar sesión</button></div>
+  </header>
+
+  <nav class="pestanas">
+    <button class="pestana activa" data-pestana="servicio">🔌 Servicio</button>
+    <button class="pestana" data-pestana="monitoreo">📡 Monitoreo</button>
+  </nav>
+
+  <!-- -------- Pestaña Servicio -------- -->
+  <main id="servicio" class="contenido-pestana">
+    <section>
+      <h2>🔌 Endpoints REST <span class="chip" id="base"></span></h2>
+      <table>
+        <tr><th>Método</th><th>Ruta</th><th>Parámetros (JSON o query)</th><th>Descripción</th><th>Token</th></tr>
+        <tr><td><code>POST</code></td><td><code>login</code></td><td>{ usuario, clave }</td><td>Devuelve { codigo, usuario, nombre, token }. 3 intentos; al tercero bloquea 2 minutos</td><td class="no">No</td></tr>
+        <tr><td><code>POST</code></td><td><code>logout</code></td><td>—</td><td>Invalida el token de la sesión → { cerrada }</td><td class="si">Bearer</td></tr>
+        <tr><td><code>GET</code></td><td><code>cuenta</code></td><td>?numero=00100001</td><td>Cliente, moneda, sucursal, saldo y estado</td><td class="si">Sí</td></tr>
+        <tr><td><code>GET</code></td><td><code>movimientos</code></td><td>?cuenta=00100001</td><td>Movimientos de la cuenta, el más reciente primero</td><td class="si">Sí</td></tr>
+        <tr><td><code>POST</code></td><td><code>deposito</code></td><td>{ cuenta, importe, codEmpleado }</td><td>Suma al saldo (movimiento 003) → { cuenta, saldo }</td><td class="si">Sí</td></tr>
+        <tr><td><code>POST</code></td><td><code>retiro</code></td><td>{ cuenta, importe, codEmpleado }</td><td>Resta del saldo si alcanza (movimiento 004)</td><td class="si">Sí</td></tr>
+        <tr><td><code>POST</code></td><td><code>transferencia</code></td><td>{ cuentaOrigen, cuentaDestino, importe, codEmpleado }</td><td>Entre dos cuentas, todo en dólares (009 y 008)</td><td class="si">Sí</td></tr>
+        <tr><td><code>GET</code></td><td><code>estado</code></td><td>—</td><td>Métricas del monitoreo (no cuenta como petición)</td><td class="no">No</td></tr>
+      </table>
+      <p class="tenue nota">
+        Todas las rutas empiezan con <code>api/eurekabank/</code>. El token viaja en el header HTTP
+        <code>Authorization: Bearer &lt;token&gt;</code>; sin él o vencido responde <code>401</code>
+        <code>{ "codigo": "SESION_INVALIDA", "mensaje": "Token inválido o expirado. Inicie sesión." }</code>.
+        Cada cliente envía el header <code>X-Cliente</code> (WEB, MOVIL, ESCRITORIO, CONSOLA, PANEL).
+      </p>
+    </section>
+
+    <div class="rejilla">
+      <section>
+        <h2>🔗 Enlaces del servicio</h2>
+        <table class="enlaces">
+          <tr><td>Base del API REST</td><td><a id="lnkApi" target="_blank"></a></td></tr>
+          <tr><td>Estado del servidor (JSON)</td><td><a id="lnkEstado" target="_blank"></a></td></tr>
+          <tr><td>Cuenta sin token (responde 401)</td><td><a id="lnkSinToken" target="_blank"></a></td></tr>
+          <tr><td>Cliente web</td><td><a id="lnkWeb" target="_blank"></a></td></tr>
+        </table>
+      </section>
+      <section>
+        <h2>🧪 Prueba rápida</h2>
+        <form id="fCuenta">
+          <div class="dos"><input id="cta" placeholder="Cuenta" value="00100001" inputmode="numeric"><input id="imp" placeholder="Importe" value="10.00" inputmode="decimal"></div>
+          <div class="dos"><button>Consultar cuenta</button><button type="button" id="btnDepositar" class="secundario">Depositar</button></div>
+        </form>
+        <div class="resultado" id="res">Escriba una cuenta y consulte su saldo o registre un depósito de prueba.</div>
+      </section>
+    </div>
+  </main>
+
+  <!-- -------- Pestaña Monitoreo -------- -->
+  <main id="monitoreo" class="contenido-pestana" hidden>
+    <div class="tarjetas">
+      <div class="tarjeta" style="--c:var(--azul)"><div class="et">Tiempo activo</div><div class="num" id="uptime">--</div><div class="sub" id="inicio">Inicio: --</div></div>
+      <div class="tarjeta" style="--c:var(--verde)"><div class="et">Sesiones activas</div><div class="num" id="sesiones">0</div><div class="sub">Tokens vigentes (30 min)</div></div>
+      <div class="tarjeta" style="--c:var(--cian)"><div class="et">Operaciones bancarias</div><div class="num" id="operaciones">0</div><div class="sub">Depósitos, retiros, transferencias y consultas</div></div>
+      <div class="tarjeta" style="--c:var(--morado)"><div class="et">Peticiones</div><div class="num" id="peticiones">0</div><div class="sub" id="exitosas">—</div></div>
+    </div>
+    <div class="rejilla">
+      <section>
+        <h2>📡 Peticiones en tiempo real <span class="chip">se actualiza cada 3 s</span></h2>
+        <ul class="eventos" id="eventos"><li class="vacio">Esperando peticiones de los clientes…</li></ul>
+      </section>
+      <div class="columna">
+        <section><h2>📊 Operaciones por tipo</h2><div id="barras"></div></section>
+        <section><h2>👥 Peticiones por cliente <span class="chip">header X-Cliente</span></h2><div id="clientes"></div></section>
+      </div>
+    </div>
+  </main>
+  <footer>Arquitectura de Software · ESPE · IIS · ASP.NET Web API 2 (.NET Framework 4.7.2) · JSON · SQL Server EUREKABANK</footer>
+</section>
+
+<script src="panel.js"></script>
+</body>
+</html>

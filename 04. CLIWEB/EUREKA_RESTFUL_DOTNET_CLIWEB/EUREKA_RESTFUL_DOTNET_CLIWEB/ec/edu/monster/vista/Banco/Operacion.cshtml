@@ -1,0 +1,127 @@
+@model OperacionViewModel
+@{
+    ViewData["Title"] = Formato.Titulo(Model.Tipo);
+    bool esTransferencia = Model.Tipo == TipoOperacion.Transferencia;
+    string ayuda = Model.Tipo switch
+    {
+        TipoOperacion.Deposito => "Suma el importe al saldo de la cuenta.",
+        TipoOperacion.Retiro => "Resta el importe del saldo; la cuenta debe tener saldo suficiente.",
+        _ => "Pasa el importe de una cuenta a otra (en dólares)."
+    };
+}
+
+<div class="tema-@Model.Tipo.ToString().ToLowerInvariant()">
+    <h1 class="titulo">@Formato.Titulo(Model.Tipo)</h1>
+    <p class="ayuda">@ayuda</p>
+
+    <div class="columnas">
+        <section class="tarjeta">
+            <form asp-action="Registrar" method="post" autocomplete="off" onsubmit="return confirmar()">
+                <input type="hidden" name="Tipo" value="@Model.Tipo" />
+
+                <label for="Cuenta">@(esTransferencia ? "Cuenta de origen" : "Cuenta")</label>
+                <input id="Cuenta" name="Cuenta" value="@Model.Cuenta" inputmode="numeric" placeholder="Ej.: 00100001" autofocus />
+
+                @if (esTransferencia)
+                {
+                    <label for="CuentaDestino">Cuenta de destino</label>
+                    <input id="CuentaDestino" name="CuentaDestino" value="@Model.CuentaDestino" inputmode="numeric" placeholder="Ej.: 00200001" />
+                }
+
+                <label for="Importe">Importe</label>
+                <input id="Importe" name="Importe" value="@Model.Importe" inputmode="decimal" placeholder="Ej.: 150 o 75.50" />
+
+                <button type="submit" class="boton boton-color ancho">REGISTRAR @Formato.Titulo(Model.Tipo).ToUpperInvariant()</button>
+            </form>
+
+            <hr />
+
+            @if (!string.IsNullOrEmpty(Model.Error))
+            {
+                <div class="resultado error">
+                    <strong>No se pudo registrar</strong>
+                    <p>@Model.Error</p>
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(Model.Exito))
+            {
+                <div class="resultado">
+                    <strong>@Model.Exito</strong>
+                    <p>@Model.Detalle</p>
+                </div>
+            }
+            else
+            {
+                <div class="resultado vacio"><strong>—</strong></div>
+            }
+        </section>
+
+        <aside class="historial">
+            <h2>Registradas en esta sesión</h2>
+            <ul>
+                @foreach (var linea in Model.Sesion)
+                {
+                    <li>@linea</li>
+                }
+                @if (Model.Sesion.Count == 0)
+                {
+                    <li class="vacio">Aún no hay operaciones.</li>
+                }
+            </ul>
+        </aside>
+    </div>
+</div>
+
+@if (Model.Comprobante != null)
+{
+    var r = Model.Comprobante;
+    bool salida = r.Tipo != TipoOperacion.Deposito;
+    <div class="velo" id="comprobante">
+        <section class="comprobante tema-@r.Tipo.ToString().ToLowerInvariant()">
+            <header>
+                <div class="comp-ok">✓</div>
+                <strong>@Formato.Titulo(r.Tipo) registrad@(r.Tipo == TipoOperacion.Transferencia ? "a" : "o")</strong>
+                <span>MONSTER · EUREKA BANK</span>
+            </header>
+            <div class="comp-monto">
+                <span>IMPORTE</span>
+                <strong>@(salida ? "−" : "+") @Formato.Simbolo(r.Moneda) @Formato.Dinero(r.Importe)</strong>
+            </div>
+            <div class="comp-sello">APROBADO</div>
+            <dl>
+                @if (r.NumeroMovimiento > 0)
+                {
+                    <dt>Movimiento N.º</dt><dd>@r.NumeroMovimiento</dd>
+                }
+                <dt>@(r.CuentaDestino != null ? "Cuenta de origen" : "Cuenta")</dt><dd>@Formato.NumeroTarjeta(r.Cuenta)@(string.IsNullOrEmpty(r.Cliente) ? "" : " · " + r.Cliente)</dd>
+                @if (r.CuentaDestino != null)
+                {
+                    <dt>Cuenta de destino</dt><dd>@Formato.NumeroTarjeta(r.CuentaDestino)</dd>
+                }
+                <dt>Fecha y hora</dt><dd>@r.Fecha.ToString("dd/MM/yyyy · HH:mm:ss")</dd>
+                <dt>Empleado</dt><dd>@r.Empleado</dd>
+                <dt>Nuevo saldo</dt><dd class="comp-saldo">@Formato.Simbolo(r.Moneda) @Formato.Dinero(r.NuevoSaldo)</dd>
+            </dl>
+            <footer>
+                <button type="button" class="boton comp-imprimir" onclick="window.print()">🖨 Imprimir / PDF</button>
+                <button type="button" class="boton boton-color" onclick="document.getElementById('comprobante').remove()">Nueva operación</button>
+            </footer>
+        </section>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        // Json.Serialize arma un texto de JavaScript válido (antes la ó salía como código HTML).
+        const operacion = @Json.Serialize(Formato.Titulo(Model.Tipo).ToLowerInvariant());
+        function confirmar() {
+            const cuenta = document.getElementById('Cuenta').value.trim();
+            const destino = document.getElementById('CuentaDestino');
+            const importe = document.getElementById('Importe').value.trim();
+            const texto = destino
+                ? '¿Transferir ' + importe + ' de la cuenta ' + cuenta + ' a la cuenta ' + destino.value.trim() + '?'
+                : '¿Registrar ' + operacion + ' de ' + importe + ' en la cuenta ' + cuenta + '?';
+            return confirm(texto);
+        }
+    </script>
+}
