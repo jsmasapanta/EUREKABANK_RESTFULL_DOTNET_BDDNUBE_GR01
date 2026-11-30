@@ -2150,8 +2150,8 @@ DISPNAME 0 Arial,8,U</a:FontList>
 </o:Message>
 <o:Message Id="o30">
 <a:ObjectID>A4411D51-B541-4CCA-AEDA-FF3E35893772</a:ObjectID>
-<a:Name>valida misma moneda y saldo del origen</a:Name>
-<a:Code>valida_misma_moneda_y_saldo_del_origen</a:Code>
+<a:Name>valida saldo del origen</a:Name>
+<a:Code>valida_saldo_del_origen</a:Code>
 <a:CreationDate>1793544554</a:CreationDate>
 <a:Creator>User</a:Creator>
 <a:ModificationDate>1793544554</a:ModificationDate>

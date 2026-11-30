@@ -2541,8 +2541,8 @@ LABL 0 Arial,8,N</a:FontList>
 </o:UseCase>
 <o:UseCase Id="o83">
 <a:ObjectID>5215A15A-6009-4514-BE69-33006D9B9A09</a:ObjectID>
-<a:Name>Validar misma moneda</a:Name>
-<a:Code>Validar_misma_moneda</a:Code>
+<a:Name>Validar cuentas distintas</a:Name>
+<a:Code>Validar_cuentas_distintas</a:Code>
 <a:CreationDate>1793544524</a:CreationDate>
 <a:Creator>User</a:Creator>
 <a:ModificationDate>1793544524</a:ModificationDate>

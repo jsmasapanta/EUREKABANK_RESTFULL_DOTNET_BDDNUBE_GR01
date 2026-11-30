@@ -1518,8 +1518,8 @@ ColnFKNameUse=No</a:ModelOptionsText>
 </o:Decision>
 <o:Decision Id="o27">
 <a:ObjectID>4F24067E-9A88-4E32-9EDF-4DD608773F53</a:ObjectID>
-<a:Name>¿Saldo suficiente y misma moneda?</a:Name>
-<a:Code>Saldo_suficiente_y_misma_moneda</a:Code>
+<a:Name>¿Saldo suficiente?</a:Name>
+<a:Code>Saldo_suficiente</a:Code>
 <a:CreationDate>1793544543</a:CreationDate>
 <a:Creator>User</a:Creator>
 <a:ModificationDate>1793544543</a:ModificationDate>

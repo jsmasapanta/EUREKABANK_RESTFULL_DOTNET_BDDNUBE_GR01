@@ -329,9 +329,9 @@ Para las capturas y pruebas se usaron las cuentas 00100001, 00100002 y 00200003.
 | `01. UML/01. ERS/ERS_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Especificación de requisitos (IEEE 830): 19 RF y 9 RNF |
 | `01. UML/02. ECUD/ECUD_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Casos de uso CU01–CU08 con sus diagramas de casos de uso, actividad y secuencia |
 | `01. UML/03. DIAGRAMAS/` | Diagramas en PowerDesigner 16.7: 5 de casos de uso, 4 de actividad, 8 de secuencia, clases y arquitectura |
-| `05. DOCUMENTACIÓN/WS_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Manual técnico paso a paso, con el código y las capturas |
-| `05. DOCUMENTACIÓN/MANUAL_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.pptx` | Presentación (17 diapositivas) |
-| `05. DOCUMENTACIÓN/capturas/` | Capturas reales del servidor (panel y respuestas JSON), BDD, consola, escritorio, web y móvil |
+| `05. DOCUMENTACIÓN/WS_REST_EUREKABANK_DOTNET_BDDNUBE_GRUPO_1.docx` | Documento técnico con el formato de la referencia (116 páginas): AWS RDS, base de datos, servidor, clientes, código y capturas |
+| `05. DOCUMENTACIÓN/REST_EUREKABANK_BDD_NUBE_DOTNET_GRUPO_1.pptx` | Manual en presentación (54 diapositivas) |
+| `05. DOCUMENTACIÓN/capturas/` | Capturas reales contra AWS: consola de AWS, BDD (sqlcmd), servidor (panel y respuestas JSON), consola, escritorio, web y móvil (tablet) |
 
 Al abrir el manual en Word, si el índice aparece vacío: clic derecho sobre él → **Actualizar campo**.
 
