@@ -1,0 +1,111 @@
+@model CobroQrViewModel
+@{
+    ViewData["Title"] = "Cobrar con QR";
+}
+
+<div class="tema-qr">
+    <h1 class="titulo">Cobrar con QR</h1>
+    <p class="ayuda">El comercio genera un cobro con el importe fijo; el cliente lo escanea con el teléfono y lo paga.
+        El QR vence a los 10 minutos y se paga una sola vez.</p>
+
+    <div class="columnas">
+        <section class="tarjeta">
+            @if (Model.Cobro == null)
+            {
+                <form asp-action="Cobrar" method="post" autocomplete="off">
+                    <label for="Comercio">Comercio que cobra</label>
+                    <select id="Comercio" name="Comercio" class="selector">
+                        @foreach (var c in Model.Comercios)
+                        {
+                            <option value="@c.Codigo" selected="@(c.Codigo == Model.Comercio)">@c.Nombre · RUC @c.Ruc</option>
+                        }
+                    </select>
+
+                    <label for="Importe">Importe a cobrar (dólares)</label>
+                    <input id="Importe" name="Importe" value="@Model.Importe" inputmode="decimal" placeholder="Ej.: 25.00" autofocus />
+
+                    <button type="submit" class="boton boton-color ancho">GENERAR QR DE COBRO</button>
+                </form>
+            }
+            else
+            {
+                var c = Model.Cobro;
+                <div class="cobro-qr" id="cobro" data-token="@c.Token" data-vence="@c.Vence.ToString("o")">
+                    <img src="@Url.Action("QrCobro", new { token = c.Token })" alt="Código QR del cobro" width="260" height="260" />
+                    <div class="cobro-datos">
+                        <span class="cobro-comercio">@c.Comercio</span>
+                        <strong class="cobro-importe">$ @Formato.Dinero(c.Importe)</strong>
+                        <span class="chip-estado" id="estadoCobro">@c.Estado</span>
+                        <span class="ayuda pequena" id="venceCobro">Vence a las @c.Vence.ToString("HH:mm:ss")</span>
+                        <span class="ayuda pequena" id="refCobro"></span>
+                        <code>@c.ContenidoQr</code>
+                    </div>
+                </div>
+                <div class="botones-qr">
+                    <form asp-action="CancelarCobro" method="post" id="formCancelar">
+                        <input type="hidden" name="token" value="@c.Token" />
+                        <button type="submit" class="boton boton-secundario" id="btnCancelar">✖ Cancelar cobro</button>
+                    </form>
+                    <a asp-action="Cobrar" class="boton boton-color">Nuevo cobro</a>
+                </div>
+            }
+
+            <hr />
+            @if (!string.IsNullOrEmpty(Model.Error))
+            {
+                <div class="resultado error"><strong>No se pudo generar</strong><p>@Model.Error</p></div>
+            }
+            else
+            {
+                <div class="resultado vacio"><strong>—</strong></div>
+            }
+        </section>
+
+        <aside class="historial">
+            <h2>Estados del cobro</h2>
+            <ul>
+                <li><b>PENDIENTE</b>: generado, esperando el pago.</li>
+                <li><b>CONFIRMADO</b>: pagado; se debitó al cliente y se acreditó al comercio.</li>
+                <li><b>EXPIRADO</b>: pasaron los 10 minutos sin pago.</li>
+                <li><b>CANCELADO</b>: el comercio lo anuló antes del pago.</li>
+                <li>El importe lo guarda el servidor: el cliente no lo puede cambiar.</li>
+            </ul>
+        </aside>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Pregunta el estado del cobro cada 3 segundos hasta que deje de estar PENDIENTE (pagado, expirado o cancelado).
+        (function () {
+            const caja = document.getElementById('cobro');
+            if (!caja) return;
+            const token = caja.dataset.token;
+            const estado = document.getElementById('estadoCobro');
+            const pintar = c => {
+                estado.textContent = c.estado;
+                estado.className = 'chip-estado estado-' + c.estado.toLowerCase();
+                if (c.referenciaPago) document.getElementById('refCobro').textContent = 'Pago ' + c.referenciaPago;
+                if (c.estado !== 'PENDIENTE') {
+                    caja.classList.add('cerrado');
+                    document.getElementById('btnCancelar').disabled = true;
+                    clearInterval(reloj);
+                }
+            };
+            const consultar = async () => {
+                try {
+                    const r = await fetch('@Url.Action("EstadoCobro")?token=' + encodeURIComponent(token), { cache: 'no-store' });
+                    if (r.ok) pintar(await r.json());
+                } catch { }
+            };
+            const reloj = setInterval(consultar, 3000);
+            document.getElementById('formCancelar').onsubmit = async ev => {
+                ev.preventDefault();
+                if (!confirm('¿Cancelar este cobro?')) return;
+                const r = await fetch(ev.target.action, { method: 'POST', body: new FormData(ev.target) });
+                const json = await r.json();
+                if (r.ok) pintar(json); else alert(json.mensaje);
+            };
+        })();
+    </script>
+}

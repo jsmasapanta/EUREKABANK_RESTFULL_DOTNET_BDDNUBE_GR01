@@ -454,3 +454,22 @@ hr { border: 0; border-top: 1px solid var(--borde); margin: 24px 0 16px; }
     .mapa-rejilla { grid-template-columns: 1fr; }
     .mapa { height: 380px; }
 }
+
+/* Cobro QR (importe fijo, vence en 10 minutos) y divisas */
+:root { --divisas: #7c3aed; }
+.tema-divisas { --color: var(--divisas); }
+.menu-item.activo.item-divisas { background: var(--divisas); }
+.selector { width: 100%; }
+input[readonly] { background: var(--fila); font-weight: 700; }
+.cobro-qr { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 14px; border: 2px dashed var(--color); border-radius: 10px; margin-bottom: 12px; }
+.cobro-qr img { background: #fff; border-radius: 8px; }
+.cobro-qr.cerrado img { opacity: .25; }
+.cobro-datos { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cobro-datos code { font-size: 11px; word-break: break-all; color: var(--texto-suave); }
+.cobro-comercio { font-weight: 700; }
+.cobro-importe { font-size: 30px; color: var(--color); }
+.chip-estado { display: inline-block; align-self: flex-start; border-radius: 12px; padding: 2px 12px; font-size: 12px; font-weight: 700; color: #fff; background: var(--qr); }
+.chip-estado.estado-confirmado { background: #16a34a; }
+.chip-estado.estado-expirado { background: #6b7280; }
+.chip-estado.estado-cancelado { background: #dc2626; }
+.lista-agencias button .chip-tiempo { color: var(--color); font-weight: 700; }

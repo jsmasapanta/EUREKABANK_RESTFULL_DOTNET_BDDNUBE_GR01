@@ -161,6 +161,10 @@ public sealed class ClienteRest
     public Task<Conversion> ConvertirSaldoAsync(string cuenta, string moneda) =>
         GetAsync<Conversion>("api/eurekabank/conversion?cuenta=" + Uri.EscapeDataString(cuenta) + "&moneda=" + Uri.EscapeDataString(moneda));
 
+    public Task<ConversionMonto> ConvertirMontoAsync(decimal cantidad, string moneda) =>
+        GetAsync<ConversionMonto>("api/eurekabank/divisas?cantidad=" + cantidad.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "&moneda=" + Uri.EscapeDataString(moneda));
+
     public async Task<string[]> MonedasAsync() =>
         await GetAsync<string[]>("api/eurekabank/monedas") ?? Array.Empty<string>();
 

@@ -21,7 +21,7 @@ public class PagoQrPage : ContentPage
     private readonly Border _marcoCamara;
     private readonly Entry _txtCodigo, _txtCuenta, _txtClave, _txtImporte;
     private readonly VerticalStackLayout _pasoEscaneo, _pasoPago;
-    private readonly Label _lblComercio, _lblRuc, _lblError;
+    private readonly Label _lblComercio, _lblRuc, _lblError, _lblImporte, _lblCobro;
     private readonly ActivityIndicator _cargando;
 
     private string? _codigo;
@@ -51,6 +51,8 @@ public class PagoQrPage : ContentPage
         _lblComercio.SetDynamicResource(Label.TextColorProperty, "Texto");
         _lblRuc = new Label { FontSize = 12 };
         _lblRuc.SetDynamicResource(Label.TextColorProperty, "TextoSuave");
+        _lblImporte = Etiqueta("Importe en dólares");
+        _lblCobro = new Label { FontSize = 12, TextColor = Naranja, IsVisible = false };
         _lblError = new Label { TextColor = Color.FromArgb("#C0392B"), IsVisible = false };
         _cargando = new ActivityIndicator { Color = Naranja, IsVisible = false };
 
@@ -79,7 +81,7 @@ public class PagoQrPage : ContentPage
                 },
                 Etiqueta("Cuenta de origen"), _txtCuenta,
                 Etiqueta("Clave de la cuenta (6 dígitos)"), _txtClave,
-                Etiqueta("Importe en dólares"), _txtImporte,
+                _lblImporte, _txtImporte, _lblCobro,
                 btnPagar, btnOtro
             }
         };
@@ -97,7 +99,7 @@ public class PagoQrPage : ContentPage
                     Tarjeta(new Label
                     {
                         FontSize = 12,
-                        Text = "El QR solo tiene EUREKABANK|PAY| y un identificador: ni cuenta, ni saldo, ni claves. El servidor identifica al comercio, "
+                        Text = "El QR solo tiene EUREKABANK|PAY| (fijo del comercio) o EUREKABANK|COBRO| (importe fijo, vence en 10 min) y un identificador: ni cuenta, ni saldo, ni claves. El servidor identifica al comercio, "
                              + "valida la clave de la cuenta y el saldo, y en una sola transacción debita al cliente (Pago QR) y acredita al comercio (Cobro QR)."
                     })
                 }
@@ -151,6 +153,13 @@ public class PagoQrPage : ContentPage
             _claveIdempotencia = Guid.NewGuid().ToString("N");
             _lblComercio.Text = comercio.Nombre;
             _lblRuc.Text = $"RUC {comercio.Ruc} · {comercio.Direccion}";
+            // Cobro QR: el importe lo fija el comercio (el servidor usa el suyo); el cliente no lo puede cambiar.
+            bool esCobro = comercio.ImporteCobro != null;
+            _txtImporte.IsReadOnly = esCobro;
+            _txtImporte.Text = esCobro ? comercio.ImporteCobro!.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
+            _lblImporte.Text = esCobro ? "Importe del cobro (fijo)" : "Importe en dólares";
+            _lblCobro.Text = esCobro ? $"Cobro QR: vence a las {comercio.VenceCobro:HH:mm:ss} y se paga una sola vez." : "";
+            _lblCobro.IsVisible = esCobro;
             _pasoEscaneo.IsVisible = false;
             _pasoPago.IsVisible = true;
             _txtCuenta.Focus();

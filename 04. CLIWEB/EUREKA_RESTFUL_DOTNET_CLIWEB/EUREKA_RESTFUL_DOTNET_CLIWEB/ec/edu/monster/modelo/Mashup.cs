@@ -27,6 +27,46 @@ public class Comercio
     public string Direccion { get; set; } = "";
     public string Telefono { get; set; } = "";
     public string ContenidoQr { get; set; } = "";
+    /// <summary>Solo en un cobro QR: importe fijo que pone el comercio (el cliente no lo puede cambiar).</summary>
+    public decimal? ImporteCobro { get; set; }
+    /// <summary>Solo en un cobro QR: hasta cuándo se puede pagar.</summary>
+    public DateTime? VenceCobro { get; set; }
+}
+
+/// <summary>Cobro QR que genera el comercio: importe fijo, vence a los 10 minutos y se paga una sola vez.</summary>
+public class CobroQr
+{
+    public string Token { get; set; } = "";
+    public string ContenidoQr { get; set; } = "";
+    public string CodigoComercio { get; set; } = "";
+    public string Comercio { get; set; } = "";
+    public decimal Importe { get; set; }
+    public string Moneda { get; set; } = "USD";
+    public DateTime Creado { get; set; }
+    public DateTime Vence { get; set; }
+    /// <summary>PENDIENTE, CONFIRMADO, EXPIRADO o CANCELADO.</summary>
+    public string Estado { get; set; } = "";
+    public string ReferenciaPago { get; set; } = "";
+}
+
+/// <summary>POST api/eurekabank/cobroqr</summary>
+public class SolicitudCobroQr
+{
+    public string Comercio { get; set; } = "";
+    public decimal Importe { get; set; }
+    public string CodEmpleado { get; set; } = "";
+}
+
+/// <summary>Una cantidad en dólares convertida con la tasa de Frankfurter (pantalla Divisas).</summary>
+public class ConversionMonto
+{
+    public decimal Cantidad { get; set; }
+    public string Origen { get; set; } = "USD";
+    public string Destino { get; set; } = "";
+    public decimal Tasa { get; set; }
+    public decimal Resultado { get; set; }
+    public string FechaTasa { get; set; } = "";
+    public string Fuente { get; set; } = "";
 }
 
 /// <summary>Pago QR (comprobante e historial).</summary>
@@ -99,5 +139,25 @@ public class PagosViewModel
 public class AgenciasViewModel
 {
     public IList<Agencia> Agencias { get; set; } = new List<Agencia>();
+    public string? Error { get; set; }
+}
+
+/// <summary>Pantalla Cobrar con QR (el comercio genera un cobro con importe fijo).</summary>
+public class CobroQrViewModel
+{
+    public IList<Comercio> Comercios { get; set; } = new List<Comercio>();
+    public string? Comercio { get; set; }
+    public string? Importe { get; set; }
+    public CobroQr? Cobro { get; set; }
+    public string? Error { get; set; }
+}
+
+/// <summary>Pantalla Divisas: cantidad en dólares y moneda de destino.</summary>
+public class DivisasViewModel
+{
+    public IList<string> Monedas { get; set; } = new List<string>();
+    public string? Cantidad { get; set; }
+    public string? Moneda { get; set; }
+    public ConversionMonto? Resultado { get; set; }
     public string? Error { get; set; }
 }

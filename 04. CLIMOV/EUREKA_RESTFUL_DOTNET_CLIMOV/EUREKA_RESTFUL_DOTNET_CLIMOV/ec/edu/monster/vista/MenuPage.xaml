@@ -70,6 +70,8 @@
                 <Button Grid.Column="1" Text="⌖  Agencias" Clicked="OnAgenciasClicked" BackgroundColor="#0F766E" TextColor="White"
                         FontAttributes="Bold" FontSize="15" HeightRequest="56" CornerRadius="16" />
             </Grid>
+            <Button Text="¤  Divisas" Clicked="OnDivisasClicked" BackgroundColor="#7C3AED" TextColor="White"
+                    FontAttributes="Bold" FontSize="15" HeightRequest="56" CornerRadius="16" />
 
             <Border Padding="16" BackgroundColor="{DynamicResource Tarjeta}" StrokeThickness="0" StrokeShape="RoundRectangle 14">
                 <VerticalStackLayout Spacing="6">

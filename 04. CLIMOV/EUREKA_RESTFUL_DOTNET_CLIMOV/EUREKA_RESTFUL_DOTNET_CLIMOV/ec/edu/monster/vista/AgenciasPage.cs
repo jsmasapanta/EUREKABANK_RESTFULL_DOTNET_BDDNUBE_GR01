@@ -29,7 +29,7 @@ public class AgenciasPage : ContentPage
 
         var btnUbicacion = new Button { Text = "📍 Mi ubicación", BackgroundColor = Verde, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 10, HeightRequest = 44 };
         btnUbicacion.Clicked += OnUbicacionClicked;
-        var btnCercana = new Button { Text = "🏦 Más cercana", BackgroundColor = Color.FromArgb("#0B4F8A"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 10, HeightRequest = 44 };
+        var btnCercana = new Button { Text = "🏦 Más conveniente", BackgroundColor = Color.FromArgb("#0B4F8A"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 10, HeightRequest = 44 };
         btnCercana.Clicked += async (s, e) => await _mapa.EvaluateJavaScriptAsync("agenciaCercana()");
 
         var barra = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8, Padding = new Thickness(12, 10, 12, 4) };

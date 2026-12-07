@@ -18,6 +18,12 @@ namespace ec.edu.monster.servicio
         /// <summary>Prefijo del contenido de los QR de EurekaBank: EUREKABANK|PAY|token.</summary>
         public const string PrefijoQr = "EUREKABANK|PAY|";
 
+        /// <summary>Prefijo del QR de un cobro (importe fijo, vence, pago único): EUREKABANK|COBRO|token.</summary>
+        public const string PrefijoCobro = "EUREKABANK|COBRO|";
+
+        /// <summary>Minutos que vale un cobro QR (la guía del taller usa 10).</summary>
+        public const int MinutosCobro = 10;
+
         /// <summary>Monedas que se ofrecen para convertir el saldo (todas las publica Frankfurter).</summary>
         public static readonly string[] MonedasConversion = { "EUR", "COP", "PEN", "MXN", "BRL", "CLP", "ARS", "GBP", "JPY", "CNY" };
 
@@ -84,14 +90,121 @@ namespace ec.edu.monster.servicio
             return lista;
         }
 
-        /// <summary>Identifica el comercio a partir de lo leído del QR (o del token escrito a mano).</summary>
+        /// <summary>
+        /// Identifica el comercio a partir de lo leído del QR (o del token escrito a mano). Si es un cobro devuelve
+        /// también su importe fijo y su vencimiento; falla si ya se pagó, venció o fue cancelado (RQ02, RQ08, RQ12).
+        /// </summary>
         public Comercio IdentificarComercio(string codigoQr)
+        {
+            using (SqlConnection cn = _bd.AbrirConexion())
+            {
+                return BuscarQr(cn, null, codigoQr).Comercio;
+            }
+        }
+
+        // ---------- Cobro QR (guía .NET del taller) ----------
+
+        /// <summary>
+        /// El comercio genera un cobro: comercio activo (RQ01), importe fijo mayor que cero (RQ03), token aleatorio y
+        /// vencimiento de 10 minutos (RQ12). Estado PENDIENTE. El QR lleva solo EUREKABANK|COBRO|token.
+        /// </summary>
+        public CobroQr GenerarCobroQr(SolicitudCobroQr s)
+        {
+            if (s == null)
+            {
+                throw new ArgumentException("Envíe los datos del cobro en JSON.");
+            }
+            string codigo = (s.Comercio ?? string.Empty).Trim().ToUpperInvariant();
+            if (codigo.Length != 4)
+            {
+                throw new ArgumentException("Elija el comercio que cobra.");
+            }
+            Validacion.Importe(s.Importe, ImporteMaximo);
+            string codEmpleado = Validacion.Empleado(s.CodEmpleado);
+
+            return EnTransaccion((cn, tx) =>
+            {
+                ValidarEmpleado(cn, tx, codEmpleado);
+                using (var cmd = new SqlCommand("SELECT vch_estaestado FROM Establecimiento WHERE chr_estacodigo = @comercio", cn, tx))
+                {
+                    cmd.Parameters.Add("@comercio", SqlDbType.Char, 4).Value = codigo;
+                    object estado = cmd.ExecuteScalar();
+                    if (estado == null)
+                    {
+                        throw new ReglaNegocioException("El comercio " + codigo + " no existe.");
+                    }
+                    if ((string)estado != "ACTIVO")
+                    {
+                        throw new ReglaNegocioException("El comercio " + codigo + " no está activo: no puede generar cobros.");
+                    }
+                }
+
+                string token = Guid.NewGuid().ToString("D");
+                DateTime ahora = DateTime.Now; // RDS en UTC: hora local del servidor
+                const string sql = @"
+                    INSERT INTO SolicitudPagoQR (chr_solitoken, chr_estacodigo, dec_soliimporte, chr_solimoneda, chr_emplcodigo,
+                                                 dtt_solicreacion, dtt_soliexpiracion, vch_soliestado)
+                    VALUES (@token, @comercio, @importe, 'USD', @empleado, @creado, @vence, 'PENDIENTE')";
+                using (var cmd = new SqlCommand(sql, cn, tx))
+                {
+                    cmd.Parameters.Add("@token", SqlDbType.Char, 36).Value = token;
+                    cmd.Parameters.Add("@comercio", SqlDbType.Char, 4).Value = codigo;
+                    cmd.Parameters.Add("@importe", SqlDbType.Money).Value = s.Importe;
+                    cmd.Parameters.Add("@empleado", SqlDbType.Char, 4).Value = codEmpleado;
+                    cmd.Parameters.Add("@creado", SqlDbType.DateTime).Value = ahora;
+                    cmd.Parameters.Add("@vence", SqlDbType.DateTime).Value = ahora.AddMinutes(MinutosCobro);
+                    cmd.ExecuteNonQuery();
+                }
+                return LeerCobro(cn, tx, token);
+            });
+        }
+
+        /// <summary>Estado del cobro (la pantalla del comercio lo consulta hasta que le paguen). Si venció, queda EXPIRADO.</summary>
+        public CobroQr ConsultarCobroQr(string codigoQr)
         {
             string token = Validacion.TokenQr(codigoQr);
             using (SqlConnection cn = _bd.AbrirConexion())
             {
-                return BuscarQr(cn, null, token).Comercio;
+                // Un cobro PENDIENTE que ya pasó su hora queda registrado como EXPIRADO (tabla 26 del taller).
+                using (var cmd = new SqlCommand(@"UPDATE SolicitudPagoQR SET vch_soliestado = 'EXPIRADO'
+                                                  WHERE chr_solitoken = @token AND vch_soliestado = 'PENDIENTE' AND dtt_soliexpiracion < @ahora", cn))
+                {
+                    cmd.Parameters.Add("@token", SqlDbType.Char, 36).Value = token;
+                    cmd.Parameters.Add("@ahora", SqlDbType.DateTime).Value = DateTime.Now;
+                    cmd.ExecuteNonQuery();
+                }
+                return LeerCobro(cn, null, token);
             }
+        }
+
+        /// <summary>El comercio cancela un cobro que todavía no se ha pagado (estado CANCELADO).</summary>
+        public CobroQr CancelarCobroQr(SolicitudCancelarCobro s)
+        {
+            string token = Validacion.TokenQr(s?.Token);
+            using (SqlConnection cn = _bd.AbrirConexion())
+            {
+                using (var cmd = new SqlCommand("UPDATE SolicitudPagoQR SET vch_soliestado = 'CANCELADO' WHERE chr_solitoken = @token AND vch_soliestado = 'PENDIENTE'", cn))
+                {
+                    cmd.Parameters.Add("@token", SqlDbType.Char, 36).Value = token;
+                    if (cmd.ExecuteNonQuery() != 1)
+                    {
+                        CobroQr actual = LeerCobro(cn, null, token);
+                        throw new ReglaNegocioException("El cobro ya no se puede cancelar: está " + actual.Estado + ".");
+                    }
+                }
+                return LeerCobro(cn, null, token);
+            }
+        }
+
+        /// <summary>Contenido del QR de un cobro PENDIENTE (para dibujar la imagen).</summary>
+        public string ContenidoQrCobro(string token)
+        {
+            CobroQr cobro = ConsultarCobroQr(token);
+            if (cobro.Estado != "PENDIENTE")
+            {
+                throw new ReglaNegocioException("El cobro QR ya no está pendiente (" + cobro.Estado + ").");
+            }
+            return cobro.ContenidoQr;
         }
 
         /// <summary>Contenido del QR de un comercio (EUREKABANK|PAY|token) para dibujar la imagen.</summary>
@@ -115,14 +228,13 @@ namespace ec.edu.monster.servicio
             {
                 throw new ArgumentException("Envíe los datos del pago en JSON.");
             }
-            string token = Validacion.TokenQr(s.CodigoQr);
+            Validacion.TokenQr(s.CodigoQr);
             string cuenta = Validacion.Cuenta(s.Cuenta, "cuenta");
             string clave = (s.ClaveCuenta ?? string.Empty).Trim();
             if (clave.Length != 6 || !clave.All(char.IsDigit))
             {
                 throw new ArgumentException("La clave de la cuenta debe tener 6 dígitos.");
             }
-            Validacion.Importe(s.Importe, ImporteMaximo);
             string codEmpleado = Validacion.Empleado(s.CodEmpleado);
             string idempotencia = (s.ClaveIdempotencia ?? string.Empty).Trim();
             if (idempotencia.Length < 8 || idempotencia.Length > 64)
@@ -141,11 +253,16 @@ namespace ec.edu.monster.servicio
                     }
 
                     ValidarEmpleado(cn, tx, codEmpleado);
-                    QrEncontrado qr = BuscarQr(cn, tx, token);
+                    // En un cobro, BuscarQr bloquea la solicitud (UPDLOCK) hasta el final de la transacción (doble gasto).
+                    QrEncontrado qr = BuscarQr(cn, tx, s.CodigoQr);
                     if (qr.CuentaReceptora == cuenta)
                     {
                         throw new ReglaNegocioException("La cuenta de origen es la cuenta receptora del comercio.");
                     }
+                    // Cobro: se usa el importe guardado en SQL Server, nunca el que mande el navegador (prueba 9 del taller).
+                    // QR fijo del comercio: el cliente escribe el importe.
+                    decimal importe = qr.IdSolicitud.HasValue ? qr.Comercio.ImporteCobro.Value : s.Importe;
+                    Validacion.Importe(importe, ImporteMaximo);
                     ValidarClaveCuenta(cn, tx, cuenta, clave);
 
                     // Mismo orden de bloqueo que la transferencia para evitar bloqueos mutuos.
@@ -156,26 +273,40 @@ namespace ec.edu.monster.servicio
                     EstadoCuenta origen = a.Codigo == cuenta ? a : b;
                     EstadoCuenta comercio = a.Codigo == cuenta ? b : a;
 
-                    decimal saldo = Aplicar(cn, tx, origen, -s.Importe, Constantes.TipoPagoQr, codEmpleado, qr.CuentaReceptora);
-                    Aplicar(cn, tx, comercio, s.Importe, Constantes.TipoCobroQr, codEmpleado, cuenta);
+                    decimal saldo = Aplicar(cn, tx, origen, -importe, Constantes.TipoPagoQr, codEmpleado, qr.CuentaReceptora);
+                    Aplicar(cn, tx, comercio, importe, Constantes.TipoCobroQr, codEmpleado, cuenta);
 
                     string referencia = "QR" + DateTime.Now.ToString("yyyyMMddHHmmssfff");
                     const string sql = @"
-                        INSERT INTO Pago (vch_pagoreferencia, chr_cuencodigo, chr_estacodigo, int_qrcodigo, chr_emplcodigo,
+                        INSERT INTO Pago (vch_pagoreferencia, chr_cuencodigo, chr_estacodigo, int_qrcodigo, int_solicodigo, chr_emplcodigo,
                                           dec_pagoimporte, chr_pagomoneda, vch_pagoestado, vch_pagoclave, int_movinumero, dtt_pagofecha)
-                        VALUES (@referencia, @cuenta, @comercio, @qr, @empleado, @importe, 'USD', 'APROBADO', @clave, @movimiento, @fecha)";
+                        VALUES (@referencia, @cuenta, @comercio, @qr, @solicitud, @empleado, @importe, 'USD', 'CONFIRMADO', @clave, @movimiento, @fecha)";
                     using (var cmd = new SqlCommand(sql, cn, tx))
                     {
                         cmd.Parameters.Add("@referencia", SqlDbType.VarChar, 20).Value = referencia;
                         cmd.Parameters.Add("@cuenta", SqlDbType.Char, 8).Value = cuenta;
                         cmd.Parameters.Add("@comercio", SqlDbType.Char, 4).Value = qr.Comercio.Codigo;
-                        cmd.Parameters.Add("@qr", SqlDbType.Int).Value = qr.IdQr;
+                        cmd.Parameters.Add("@qr", SqlDbType.Int).Value = (object)qr.IdQr ?? DBNull.Value;
+                        cmd.Parameters.Add("@solicitud", SqlDbType.Int).Value = (object)qr.IdSolicitud ?? DBNull.Value;
                         cmd.Parameters.Add("@empleado", SqlDbType.Char, 4).Value = codEmpleado;
-                        cmd.Parameters.Add("@importe", SqlDbType.Money).Value = s.Importe;
+                        cmd.Parameters.Add("@importe", SqlDbType.Money).Value = importe;
                         cmd.Parameters.Add("@clave", SqlDbType.VarChar, 64).Value = idempotencia;
                         cmd.Parameters.Add("@movimiento", SqlDbType.Int).Value = origen.ContadorMovimientos;
                         cmd.Parameters.Add("@fecha", SqlDbType.DateTime).Value = DateTime.Now; // RDS en UTC: hora local del servidor
                         cmd.ExecuteNonQuery();
+                    }
+
+                    if (qr.IdSolicitud.HasValue)
+                    {
+                        // RQ08: el cobro queda CONFIRMADO; la condición evita confirmarlo dos veces.
+                        using (var cmd = new SqlCommand("UPDATE SolicitudPagoQR SET vch_soliestado = 'CONFIRMADO' WHERE int_solicodigo = @id AND vch_soliestado = 'PENDIENTE'", cn, tx))
+                        {
+                            cmd.Parameters.Add("@id", SqlDbType.Int).Value = qr.IdSolicitud.Value;
+                            if (cmd.ExecuteNonQuery() != 1)
+                            {
+                                throw new ReglaNegocioException("Este cobro QR ya fue pagado.");
+                            }
+                        }
                     }
 
                     Pago pago = BuscarPago(cn, tx, "p.vch_pagoreferencia = @valor", referencia);
@@ -188,7 +319,8 @@ namespace ec.edu.monster.servicio
                 // Dos envíos simultáneos del mismo pago: el segundo choca con la clave única y devuelve el primero.
                 using (SqlConnection cn = _bd.AbrirConexion())
                 {
-                    return BuscarPago(cn, null, "p.vch_pagoclave = @valor", idempotencia) ?? throw new ReglaNegocioException("El pago ya fue registrado.");
+                    // Si no es el mismo pago, chocó con el índice único del cobro: otro cliente ya lo pagó (RQ08).
+                    return BuscarPago(cn, null, "p.vch_pagoclave = @valor", idempotencia) ?? throw new ReglaNegocioException("Este cobro QR ya fue pagado.");
                 }
             }
         }
@@ -243,16 +375,72 @@ namespace ec.edu.monster.servicio
             };
         }
 
+        /// <summary>
+        /// Convierte una cantidad en dólares a otra moneda (pantalla Divisas del taller). Es informativa: el banco
+        /// no hace operaciones cambiarias (en Ecuador la moneda es el dólar).
+        /// </summary>
+        public ConversionMonto ConvertirMonto(decimal cantidad, string moneda)
+        {
+            if (cantidad <= 0)
+            {
+                throw new ArgumentException("La cantidad debe ser mayor que cero.");
+            }
+            if (cantidad > ImporteMaximo)
+            {
+                throw new ArgumentException("La cantidad no puede superar " + Dinero(ImporteMaximo) + ".");
+            }
+            string destino = (moneda ?? string.Empty).Trim().ToUpperInvariant();
+            if (!MonedasConversion.Contains(destino))
+            {
+                throw new ArgumentException("Moneda no disponible. Use una de: " + string.Join(", ", MonedasConversion) + ".");
+            }
+            TasaCambio tasa = FrankfurterCliente.Instancia.Tasa("USD", destino);
+            return new ConversionMonto
+            {
+                Cantidad = cantidad,
+                Origen = "USD",
+                Destino = destino,
+                Tasa = tasa.Valor,
+                Resultado = decimal.Round(cantidad * tasa.Valor, 2),
+                FechaTasa = tasa.Fecha,
+                Fuente = "Frankfurter (api.frankfurter.dev)"
+            };
+        }
+
         // ---------- Apoyo del mashup ----------
 
         private class QrEncontrado
         {
-            public int IdQr;
+            /// <summary>QR fijo del comercio (importe libre); null si es un cobro.</summary>
+            public int? IdQr;
+            /// <summary>Cobro QR (importe fijo, pago único); null si es el QR fijo.</summary>
+            public int? IdSolicitud;
             public string CuentaReceptora;
             public Comercio Comercio;
         }
 
-        private static QrEncontrado BuscarQr(SqlConnection cn, SqlTransaction tx, string token)
+        /// <summary>
+        /// Busca el QR leído: EUREKABANK|COBRO|token es un cobro; EUREKABANK|PAY|token, el QR fijo del comercio;
+        /// el token solo (escrito a mano) se busca primero como QR fijo y luego como cobro.
+        /// </summary>
+        private static QrEncontrado BuscarQr(SqlConnection cn, SqlTransaction tx, string codigoQr)
+        {
+            string token = Validacion.TokenQr(codigoQr);
+            string texto = (codigoQr ?? string.Empty).Trim();
+            bool esCobro = texto.StartsWith(PrefijoCobro, StringComparison.OrdinalIgnoreCase);
+            bool esFijo = texto.StartsWith(PrefijoQr, StringComparison.OrdinalIgnoreCase);
+            if (!esCobro)
+            {
+                QrEncontrado fijo = BuscarQrFijo(cn, tx, token);
+                if (fijo != null || esFijo)
+                {
+                    return fijo ?? throw new ReglaNegocioException("El código QR no pertenece a ningún comercio de EurekaBank.");
+                }
+            }
+            return BuscarCobro(cn, tx, token);
+        }
+
+        private static QrEncontrado BuscarQrFijo(SqlConnection cn, SqlTransaction tx, string token)
         {
             const string sql = @"
                 SELECT e.chr_estacodigo, e.vch_estanombre, e.chr_estaruc, e.vch_estadireccion, e.vch_estatelefono, q.chr_qrtoken,
@@ -267,26 +455,95 @@ namespace ec.edu.monster.servicio
                 {
                     if (!dr.Read())
                     {
-                        throw new ReglaNegocioException("El código QR no pertenece a ningún comercio de EurekaBank.");
+                        return null;
                     }
                     if (dr.GetString(8) != "ACTIVO" || dr.GetString(9) != "ACTIVO"
                         || (!dr.IsDBNull(10) && dr.GetDateTime(10) < DateTime.Now))
                     {
                         throw new ReglaNegocioException("El código QR o el comercio no están activos.");
                     }
-                    return new QrEncontrado { Comercio = LeerComercio(dr), IdQr = dr.GetInt32(6), CuentaReceptora = dr.GetString(7) };
+                    return new QrEncontrado { Comercio = LeerComercio(dr, PrefijoQr), IdQr = dr.GetInt32(6), CuentaReceptora = dr.GetString(7) };
                 }
             }
         }
 
-        private static Comercio LeerComercio(SqlDataReader dr) => new Comercio
+        /// <summary>Dentro de una transacción el cobro se lee con UPDLOCK: dos pagos del mismo cobro no pasan a la vez.</summary>
+        private static QrEncontrado BuscarCobro(SqlConnection cn, SqlTransaction tx, string token)
+        {
+            string sql = @"
+                SELECT e.chr_estacodigo, e.vch_estanombre, e.chr_estaruc, e.vch_estadireccion, e.vch_estatelefono, s.chr_solitoken,
+                       s.int_solicodigo, e.chr_cuencodigo, s.vch_soliestado, e.vch_estaestado, s.dtt_soliexpiracion, s.dec_soliimporte
+                FROM SolicitudPagoQR s" + (tx != null ? " WITH (UPDLOCK, ROWLOCK)" : "") + @"
+                JOIN Establecimiento e ON e.chr_estacodigo = s.chr_estacodigo
+                WHERE s.chr_solitoken = @token";
+            using (var cmd = new SqlCommand(sql, cn, tx))
+            {
+                cmd.Parameters.Add("@token", SqlDbType.Char, 36).Value = token;
+                using (SqlDataReader dr = cmd.ExecuteReader())
+                {
+                    if (!dr.Read())
+                    {
+                        throw new ReglaNegocioException("El código QR no pertenece a ningún comercio de EurekaBank.");
+                    }
+                    switch (dr.GetString(8))
+                    {
+                        case "CONFIRMADO": throw new ReglaNegocioException("Este cobro QR ya fue pagado.");
+                        case "CANCELADO": throw new ReglaNegocioException("Este cobro QR fue cancelado por el comercio.");
+                        case "EXPIRADO": throw new ReglaNegocioException("Este cobro QR expiró. Pida al comercio que genere uno nuevo.");
+                    }
+                    DateTime vence = dr.GetDateTime(10);
+                    if (vence < DateTime.Now)
+                    {
+                        throw new ReglaNegocioException("El cobro QR expiró a las " + vence.ToString("HH:mm") + ". Pida al comercio que genere uno nuevo.");
+                    }
+                    if (dr.GetString(9) != "ACTIVO")
+                    {
+                        throw new ReglaNegocioException("El comercio no está activo.");
+                    }
+                    Comercio comercio = LeerComercio(dr, PrefijoCobro);
+                    comercio.ImporteCobro = dr.GetDecimal(11);
+                    comercio.VenceCobro = vence;
+                    return new QrEncontrado { Comercio = comercio, IdSolicitud = dr.GetInt32(6), CuentaReceptora = dr.GetString(7) };
+                }
+            }
+        }
+
+        private static CobroQr LeerCobro(SqlConnection cn, SqlTransaction tx, string token)
+        {
+            const string sql = @"
+                SELECT s.chr_solitoken, s.chr_estacodigo, e.vch_estanombre, s.dec_soliimporte, s.chr_solimoneda,
+                       s.dtt_solicreacion, s.dtt_soliexpiracion, s.vch_soliestado, p.vch_pagoreferencia
+                FROM SolicitudPagoQR s
+                JOIN Establecimiento e ON e.chr_estacodigo = s.chr_estacodigo
+                LEFT JOIN Pago p ON p.int_solicodigo = s.int_solicodigo
+                WHERE s.chr_solitoken = @token";
+            using (var cmd = new SqlCommand(sql, cn, tx))
+            {
+                cmd.Parameters.Add("@token", SqlDbType.Char, 36).Value = token;
+                using (SqlDataReader dr = cmd.ExecuteReader())
+                {
+                    if (!dr.Read())
+                    {
+                        throw new ReglaNegocioException("El cobro QR no existe.");
+                    }
+                    return new CobroQr
+                    {
+                        Token = dr.GetString(0), ContenidoQr = PrefijoCobro + dr.GetString(0), CodigoComercio = dr.GetString(1),
+                        Comercio = dr.GetString(2), Importe = dr.GetDecimal(3), Moneda = dr.GetString(4), Creado = dr.GetDateTime(5),
+                        Vence = dr.GetDateTime(6), Estado = dr.GetString(7), ReferenciaPago = dr.IsDBNull(8) ? string.Empty : dr.GetString(8)
+                    };
+                }
+            }
+        }
+
+        private static Comercio LeerComercio(SqlDataReader dr, string prefijo = PrefijoQr) => new Comercio
         {
             Codigo = dr.GetString(0),
             Nombre = dr.GetString(1),
             Ruc = dr.GetString(2),
             Direccion = dr.IsDBNull(3) ? string.Empty : dr.GetString(3),
             Telefono = dr.IsDBNull(4) ? string.Empty : dr.GetString(4),
-            ContenidoQr = PrefijoQr + dr.GetString(5)
+            ContenidoQr = prefijo + dr.GetString(5)
         };
 
         /// <summary>La clave de 6 dígitos de la cuenta (Cuenta.chr_cuenclave) autoriza el pago.</summary>
@@ -348,17 +605,21 @@ namespace ec.edu.monster.servicio
 
     internal static partial class Validacion
     {
-        /// <summary>Acepta "EUREKABANK|PAY|token" (lo que trae el QR) o el token solo (escrito a mano).</summary>
+        /// <summary>Acepta "EUREKABANK|PAY|token" (QR fijo), "EUREKABANK|COBRO|token" (cobro) o el token solo (escrito a mano).</summary>
         public static string TokenQr(string codigoQr)
         {
             string texto = (codigoQr ?? string.Empty).Trim();
-            if (texto.StartsWith(EurekaServicio.PrefijoQr, StringComparison.OrdinalIgnoreCase))
+            foreach (string prefijo in new[] { EurekaServicio.PrefijoQr, EurekaServicio.PrefijoCobro })
             {
-                texto = texto.Substring(EurekaServicio.PrefijoQr.Length).Trim();
+                if (texto.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase))
+                {
+                    texto = texto.Substring(prefijo.Length).Trim();
+                    break;
+                }
             }
             if (!Guid.TryParseExact(texto, "D", out Guid token))
             {
-                throw new ArgumentException("El código QR no es de EurekaBank (se espera EUREKABANK|PAY| y un identificador).");
+                throw new ArgumentException("El código QR no es de EurekaBank (se espera EUREKABANK|PAY| o EUREKABANK|COBRO| y un identificador).");
             }
             return token.ToString("D");
         }

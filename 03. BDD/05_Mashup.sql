@@ -11,6 +11,8 @@ Ampliacion del taller "Mashups EurekaBank" del Ing. Campana:
   - Establecimiento: comercio que recibe pagos; tiene una cuenta receptora en EurekaBank.
   - CodigoQR: token UUID del comercio. El QR NO lleva numero de cuenta, saldo ni claves:
     solo "EUREKABANK|PAY|<token>"; el token por si solo no autoriza ningun pago.
+  - SolicitudPagoQR: cobro QR que genera el comercio, con importe fijo, vence a los 10 minutos y se paga
+    una sola vez; su QR lleva "EUREKABANK|COBRO|<token>" (guia .NET del taller).
   - Pago: cada pago QR (debito al cliente 011 y credito al comercio 012 en una transaccion).
 Los datos de agencias y comercios son ilustrativos.
 */
@@ -75,16 +77,39 @@ CREATE TABLE CodigoQR (
 );
 GO
 
+-- Cobro QR (guía .NET del taller): el comercio genera una solicitud con importe fijo; el QR lleva un token
+-- aleatorio, vence a los 10 minutos (RQ12) y se paga una sola vez (RQ08). Estados de la tabla 26 del taller.
+CREATE TABLE SolicitudPagoQR (
+	int_solicodigo       INTEGER IDENTITY(1,1) NOT NULL,
+	chr_solitoken        CHAR(36) NOT NULL,
+	chr_estacodigo       CHAR(4) NOT NULL,
+	dec_soliimporte      MONEY NOT NULL,
+	chr_solimoneda       CHAR(3) DEFAULT 'USD' NOT NULL,
+	chr_emplcodigo       CHAR(4) NOT NULL,
+	dtt_solicreacion     DATETIME NOT NULL,
+	dtt_soliexpiracion   DATETIME NOT NULL,
+	vch_soliestado       VARCHAR(10) DEFAULT 'PENDIENTE' NOT NULL,
+	CONSTRAINT PK_SolicitudPagoQR PRIMARY KEY (int_solicodigo),
+	CONSTRAINT U_SolicitudPagoQR_token UNIQUE (chr_solitoken),
+	CONSTRAINT chk_solicitud_importe CHECK (dec_soliimporte > 0),
+	CONSTRAINT chk_solicitud_estado CHECK (vch_soliestado IN ('PENDIENTE', 'CONFIRMADO', 'EXPIRADO', 'CANCELADO')),
+	CONSTRAINT chk_solicitud_vigencia CHECK (dtt_soliexpiracion > dtt_solicreacion),
+	CONSTRAINT fk_solicitud_establecimiento FOREIGN KEY (chr_estacodigo) REFERENCES Establecimiento (chr_estacodigo),
+	CONSTRAINT fk_solicitud_empleado FOREIGN KEY (chr_emplcodigo) REFERENCES Empleado (chr_emplcodigo)
+);
+GO
+
 CREATE TABLE Pago (
 	int_pagocodigo       INTEGER IDENTITY(1,1) NOT NULL,
 	vch_pagoreferencia   VARCHAR(20) NOT NULL,
 	chr_cuencodigo       CHAR(8) NOT NULL,
 	chr_estacodigo       CHAR(4) NOT NULL,
-	int_qrcodigo         INTEGER NOT NULL,
+	int_qrcodigo         INTEGER NULL,
+	int_solicodigo       INTEGER NULL,
 	chr_emplcodigo       CHAR(4) NOT NULL,
 	dec_pagoimporte      MONEY NOT NULL,
 	chr_pagomoneda       CHAR(3) DEFAULT 'USD' NOT NULL,
-	vch_pagoestado       VARCHAR(10) DEFAULT 'APROBADO' NOT NULL,
+	vch_pagoestado       VARCHAR(10) DEFAULT 'CONFIRMADO' NOT NULL,
 	vch_pagoclave        VARCHAR(64) NOT NULL,
 	int_movinumero       INTEGER NOT NULL,
 	dtt_pagofecha        DATETIME NOT NULL,
@@ -93,12 +118,21 @@ CREATE TABLE Pago (
 	-- Clave de idempotencia: si el cliente reenvia el mismo pago (doble clic, reintento) no se cobra dos veces.
 	CONSTRAINT U_Pago_clave UNIQUE (vch_pagoclave),
 	CONSTRAINT chk_pago_importe CHECK (dec_pagoimporte > 0),
-	CONSTRAINT chk_pago_estado CHECK (vch_pagoestado IN ('APROBADO', 'ANULADO')),
+	-- Un pago rechazado no mueve dinero (la transacción se revierte); RECHAZADO y CANCELADO quedan para auditoría.
+	CONSTRAINT chk_pago_estado CHECK (vch_pagoestado IN ('CONFIRMADO', 'RECHAZADO', 'CANCELADO')),
 	CONSTRAINT fk_pago_cuenta FOREIGN KEY (chr_cuencodigo) REFERENCES Cuenta (chr_cuencodigo),
 	CONSTRAINT fk_pago_establecimiento FOREIGN KEY (chr_estacodigo) REFERENCES Establecimiento (chr_estacodigo),
 	CONSTRAINT fk_pago_codigoqr FOREIGN KEY (int_qrcodigo) REFERENCES CodigoQR (int_qrcodigo),
-	CONSTRAINT fk_pago_empleado FOREIGN KEY (chr_emplcodigo) REFERENCES Empleado (chr_emplcodigo)
+	CONSTRAINT fk_pago_solicitud FOREIGN KEY (int_solicodigo) REFERENCES SolicitudPagoQR (int_solicodigo),
+	CONSTRAINT fk_pago_empleado FOREIGN KEY (chr_emplcodigo) REFERENCES Empleado (chr_emplcodigo),
+	-- Cada pago viene de UN origen: el QR fijo del comercio o un cobro QR.
+	CONSTRAINT chk_pago_origen CHECK ((int_qrcodigo IS NULL AND int_solicodigo IS NOT NULL) OR (int_qrcodigo IS NOT NULL AND int_solicodigo IS NULL))
 );
+GO
+
+-- RQ08: un cobro QR no se puede pagar más de una vez, aunque lleguen dos pagos al mismo tiempo.
+SET QUOTED_IDENTIFIER ON;
+CREATE UNIQUE INDEX U_Pago_solicitud ON Pago (int_solicodigo) WHERE int_solicodigo IS NOT NULL;
 GO
 
 -- =============================================

@@ -64,9 +64,13 @@
         <tr class="mashup"><td><code>GET</code></td><td><code>agencias</code></td><td>—</td><td>Mashup: agencias con latitud y longitud (mapa Leaflet + rutas OSRM en el cliente)</td><td class="si">Sí</td></tr>
         <tr class="mashup"><td><code>GET</code></td><td><code>qr</code></td><td>?codigo=EUREKABANK|PAY|token</td><td>Mashup: identifica el comercio del QR escaneado</td><td class="si">Sí</td></tr>
         <tr class="mashup"><td><code>GET</code></td><td><code>qr/imagen</code></td><td>?comercio=E001</td><td>Mashup: imagen PNG del QR del comercio (QRCoder)</td><td class="no">No</td></tr>
-        <tr class="mashup"><td><code>POST</code></td><td><code>pagoqr</code></td><td>{ codigoQr, cuenta, claveCuenta, importe, codEmpleado, claveIdempotencia }</td><td>Mashup: paga al comercio (011 al cliente, 012 al comercio) → comprobante</td><td class="si">Sí</td></tr>
+        <tr class="mashup"><td><code>POST</code></td><td><code>cobroqr</code></td><td>{ comercio, importe, codEmpleado }</td><td>Mashup: el comercio genera un cobro QR con importe fijo (vence en 10 min, se paga una vez)</td><td class="si">Sí</td></tr>
+        <tr class="mashup"><td><code>GET</code></td><td><code>cobroqr</code></td><td>?codigo=token</td><td>Mashup: estado del cobro (PENDIENTE, CONFIRMADO, EXPIRADO, CANCELADO)</td><td class="si">Sí</td></tr>
+        <tr class="mashup"><td><code>POST</code></td><td><code>cobroqr/cancelar</code></td><td>{ token }</td><td>Mashup: cancela un cobro pendiente</td><td class="si">Sí</td></tr>
+        <tr class="mashup"><td><code>POST</code></td><td><code>pagoqr</code></td><td>{ codigoQr, cuenta, claveCuenta, importe, codEmpleado, claveIdempotencia }</td><td>Mashup: paga al comercio (011 al cliente, 012 al comercio) → comprobante. En un cobro el importe es el del servidor</td><td class="si">Sí</td></tr>
         <tr class="mashup"><td><code>GET</code></td><td><code>pagos</code></td><td>?cuenta=00100001</td><td>Mashup: historial de pagos QR de la cuenta</td><td class="si">Sí</td></tr>
         <tr class="mashup"><td><code>GET</code></td><td><code>conversion</code></td><td>?cuenta=00100001&amp;moneda=EUR</td><td>Mashup: saldo en otra moneda con la tasa de la API Frankfurter</td><td class="si">Sí</td></tr>
+        <tr class="mashup"><td><code>GET</code></td><td><code>divisas</code></td><td>?cantidad=100&amp;moneda=EUR</td><td>Mashup: convierte una cantidad en dólares (Frankfurter, informativo)</td><td class="si">Sí</td></tr>
       </table>
       <p class="tenue nota">
         Todas las rutas empiezan con <code>api/eurekabank/</code>. El token viaja en el header HTTP

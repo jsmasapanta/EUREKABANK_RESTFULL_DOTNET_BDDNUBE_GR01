@@ -41,24 +41,31 @@ Todos piden `monster` / `monster69`, muestran los intentos restantes que envía 
 
 ---
 
-## Mashup: pagos QR, agencias con rutas y conversión de moneda
+## Mashup: pagos y cobros QR, agencias con rutas y divisas
 
 Ampliación del taller de **Mashups** del Ing. Campaña (adaptado de Java/MySQL a .NET/SQL Server en AWS). **Consola y escritorio** solo llevan la base a la nube; los mashups están en **web y móvil**.
 
 | Módulo | Qué hace | Servicios externos |
 |---|---|---|
 | **Pagar con QR** | Leer el QR del comercio, ver sus datos, pagar con la clave de 6 dígitos de la cuenta, comprobante e historial | QRCoder (genera el PNG en el servidor) · html5-qrcode (web) · ZXing.Net.Maui (cámara de la tablet) |
-| **Agencias** | Mapa con las agencias, ubicación del cliente (GPS o toque en el mapa), agencia más cercana, rutas alternativas con la **mejor ruta** e indicaciones | Leaflet + OpenStreetMap · Geolocation API / GPS de la tablet · OSRM |
+| **Agencias** | Mapa con las agencias, ubicación del cliente (GPS o toque en el mapa), **comparación de todas las agencias por tiempo en auto** (OSRM Table API) y la más conveniente, rutas alternativas con la **mejor ruta** e indicaciones | Leaflet + OpenStreetMap · Geolocation API / GPS de la tablet · OSRM (Route y Table) |
+| **Cobrar con QR** (taller .NET) | El comercio genera un cobro con **importe fijo** que **vence en 10 minutos** y se paga **una sola vez**; estados PENDIENTE → CONFIRMADO / EXPIRADO / CANCELADO | QRCoder · la pantalla consulta el estado cada 3 s |
+| **Divisas** (taller .NET) | Convierte una cantidad en dólares a la moneda elegida | API Frankfurter |
 | **Conversión** | Saldo de la cuenta en EUR, COP, PEN, MXN, BRL, CLP, ARS, GBP, JPY o CNY (el banco sigue en dólares) | API Frankfurter (`api.frankfurter.dev`, sin clave) |
 
 - **Base (`03. BDD/05_Mashup.sql`):** tablas `Agencia` (latitud/longitud), `Establecimiento` (comercio con su cuenta receptora), `CodigoQR` (token UUID) y `Pago` (con clave de idempotencia única); movimientos **011 Pago QR** y **012 Cobro QR**; 6 agencias y 3 comercios de ejemplo (datos ilustrativos).
-- **QR:** contiene solo `EUREKABANK|PAY|<uuid>` — ni cuenta, ni saldo, ni claves. El pago lo autoriza la **clave de la cuenta** y el servidor debita y acredita en **una sola transacción**; reenviar el mismo pago **no cobra dos veces**.
-- **API:** `GET agencias`, `GET comercios`, `GET qr?codigo=`, `GET qr/imagen?comercio=` (sin token: el QR va impreso), `POST pagoqr`, `GET pagos?cuenta=`, `GET conversion?cuenta=&moneda=`, `GET monedas`. El panel tiene la pestaña **Comercios QR**.
+- **Cobro QR (`SolicitudPagoQR`):** el QR es `EUREKABANK|COBRO|<uuid>`; el servidor cobra el **importe guardado** (aunque el cliente envíe otro), bloquea el cobro con `UPDLOCK` y un **índice único** en `Pago.int_solicodigo` impide dos pagos del mismo cobro. El pago queda `CONFIRMADO`, `RECHAZADO` o `CANCELADO`. Se mantiene ADO.NET (sin Entity Framework) y la autorización con la clave de la cuenta.
+- **QR fijo del comercio:** contiene solo `EUREKABANK|PAY|<uuid>` — ni cuenta, ni saldo, ni claves. El pago lo autoriza la **clave de la cuenta** y el servidor debita y acredita en **una sola transacción**; reenviar el mismo pago **no cobra dos veces**.
+- **API:** `GET agencias`, `GET comercios`, `GET qr?codigo=`, `GET qr/imagen?comercio=` (sin token: el QR va impreso), `POST pagoqr`, `GET pagos?cuenta=`, `GET conversion?cuenta=&moneda=`, `GET monedas`, `POST cobroqr`, `GET cobroqr?codigo=`, `POST cobroqr/cancelar`, `GET divisas?cantidad=&moneda=`; `GET qr/imagen?cobro=` da el PNG de un cobro. El panel tiene la pestaña **Comercios QR**.
 - **Cámara y GPS en el navegador** solo funcionan con **https o localhost**: `publicar_web_iis.ps1` agrega `https://IP:5443` (certificado de prueba: aceptar el aviso la primera vez). Sin https, el QR se puede **subir como foto** o escribir, y la ubicación se marca tocando el mapa.
 
 | Web: pago QR | Web: mejor ruta (OSRM) | Móvil: pago QR con la cámara |
 |:-:|:-:|:-:|
 | <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIWEB/13_pagoqr_comprobante.png" width="300"> | <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIWEB/16_agencias_mejor_ruta.png" width="300"> | <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIMOV/16_pagoqr_comprobante.png" width="170"> |
+
+| Web: cobro QR confirmado | Web: agencias por tiempo (OSRM Table) | Web: divisas |
+|:-:|:-:|:-:|
+| <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIWEB/22_cobro_qr_confirmado.png" width="300"> | <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIWEB/18_agencias_comparacion.png" width="300"> | <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIWEB/23_divisas.png" width="300"> |
 
 ---
 
@@ -340,6 +347,7 @@ Enlaces: panel y API `http://IP:8088/` · cliente web `http://IP:5088/`. Los sit
 | 15 | Página protegida (web) | `/Banco/Movimientos` sin sesión | Redirección al login |
 | 16 | Monitor por cliente | operar desde consola, escritorio, web y móvil | El panel cuenta `CONSOLA`, `ESCRITORIO`, `WEB` y `MOVIL` por separado |
 | 17 | Cambiar servidor | `http://192.168.100.2:8088/api/eurekabank/` en el campo de IP | Se separan IP y puerto y el cliente conecta |
+| 18 | Cobro QR (taller .NET) | `_herramientas/.../pruebas_t29.py` contra IIS y AWS | 15/15: comercio inactivo, QR inexistente, expirado, cancelado o ya pagado se rechazan; importe alterado → se cobra el del servidor; dos pagos simultáneos → solo uno |
 
 Para las capturas y pruebas se usaron las cuentas 00100001, 00100002 y 00200003. Para volver a los datos iniciales, ejecuta otra vez `03. BDD\crear_bdd.ps1` con el usuario `admin` (solo afecta a `EUREKABANK_REST`).
 
@@ -347,11 +355,11 @@ Para las capturas y pruebas se usaron las cuentas 00100001, 00100002 y 00200003.
 
 | Archivo | Contenido |
 |---|---|
-| `01. UML/01. ERS/ERS_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Especificación de requisitos (IEEE 830): 26 RF (RF20–RF26 del mashup) y 9 RNF |
+| `01. UML/01. ERS/ERS_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Especificación de requisitos (IEEE 830): 30 RF (RF20–RF30 del mashup, RF27–RF30 del taller .NET) y 9 RNF |
 | `01. UML/02. ECUD/ECUD_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Casos de uso CU01–CU08 con sus diagramas de casos de uso, actividad y secuencia |
 | `01. UML/03. DIAGRAMAS/` | Diagramas en PowerDesigner 16.7: 5 de casos de uso, 4 de actividad, 8 de secuencia, clases y arquitectura |
-| `05. DOCUMENTACIÓN/WS_REST_EUREKABANK_DOTNET_BDDNUBE_GRUPO_1.docx` | Documento técnico con el formato de la referencia (159 páginas): AWS RDS, base de datos, servidor, clientes, mashup (QR, mapas y moneda), código y capturas |
-| `05. DOCUMENTACIÓN/REST_EUREKABANK_BDD_NUBE_DOTNET_GRUPO_1.pptx` | Manual en presentación (63 diapositivas, con la sección del mashup) |
+| `05. DOCUMENTACIÓN/WS_REST_EUREKABANK_DOTNET_BDDNUBE_GRUPO_1.docx` | Documento técnico con el formato de la referencia (181 páginas): AWS RDS, base de datos, servidor, clientes, mashup (QR, mapas y moneda), código y capturas |
+| `05. DOCUMENTACIÓN/REST_EUREKABANK_BDD_NUBE_DOTNET_GRUPO_1.pptx` | Manual en presentación (67 diapositivas, con la sección del mashup y del taller .NET) |
 | `05. DOCUMENTACIÓN/capturas/` | Capturas reales contra AWS: consola de AWS, BDD (sqlcmd), servidor (panel y respuestas JSON), consola, escritorio, web y móvil (tablet) |
 
 Al abrir el manual en Word, si el índice aparece vacío: clic derecho sobre él → **Actualizar campo**.

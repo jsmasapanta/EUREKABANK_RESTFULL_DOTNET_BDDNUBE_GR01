@@ -203,6 +203,42 @@ public class ClienteEureka : IDisposable
     public Task<Conversion> ConvertirSaldoAsync(string token, string cuenta, string moneda) =>
         GetAsync<Conversion>(token, "api/eurekabank/conversion?cuenta=" + Uri.EscapeDataString(cuenta) + "&moneda=" + Uri.EscapeDataString(moneda));
 
+    /// <summary>GET api/eurekabank/comercios: comercios activos (para elegir quién cobra).</summary>
+    public async Task<Comercio[]> ListarComerciosAsync(string token) =>
+        await GetAsync<Comercio[]>(token, "api/eurekabank/comercios") ?? Array.Empty<Comercio>();
+
+    /// <summary>POST api/eurekabank/cobroqr: el comercio genera un cobro con importe fijo (vence en 10 minutos).</summary>
+    public Task<CobroQr> GenerarCobroQrAsync(string token, string comercio, decimal importe, string codEmpleado) =>
+        PostAsync<CobroQr>(token, "api/eurekabank/cobroqr", new SolicitudCobroQr { Comercio = comercio, Importe = importe, CodEmpleado = codEmpleado });
+
+    /// <summary>GET api/eurekabank/cobroqr?codigo=: estado del cobro (PENDIENTE, CONFIRMADO, EXPIRADO, CANCELADO).</summary>
+    public Task<CobroQr> ConsultarCobroQrAsync(string token, string codigo) =>
+        GetAsync<CobroQr>(token, "api/eurekabank/cobroqr?codigo=" + Uri.EscapeDataString(codigo));
+
+    /// <summary>POST api/eurekabank/cobroqr/cancelar: cancela un cobro pendiente.</summary>
+    public Task<CobroQr> CancelarCobroQrAsync(string token, string codigo) =>
+        PostAsync<CobroQr>(token, "api/eurekabank/cobroqr/cancelar", new { Token = codigo });
+
+    /// <summary>
+    /// GET api/eurekabank/qr/imagen?cobro=: PNG del QR del cobro. La web lo pide y lo entrega ella misma, así la imagen
+    /// también se ve cuando la página se abre por https (el API está en http).
+    /// </summary>
+    public async Task<byte[]> ImagenQrCobroAsync(string codigo)
+    {
+        HttpClient http = _http ?? throw new ErrorServicioException(_errorConfiguracion!);
+        using HttpResponseMessage r = await http.GetAsync("api/eurekabank/qr/imagen?cobro=" + Uri.EscapeDataString(codigo));
+        if (!r.IsSuccessStatusCode)
+        {
+            throw new ErrorServicioException("El cobro QR ya no está pendiente.");
+        }
+        return await r.Content.ReadAsByteArrayAsync();
+    }
+
+    /// <summary>GET api/eurekabank/divisas: una cantidad en dólares convertida con Frankfurter.</summary>
+    public Task<ConversionMonto> ConvertirMontoAsync(string token, decimal cantidad, string moneda) =>
+        GetAsync<ConversionMonto>(token, "api/eurekabank/divisas?cantidad=" + cantidad.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                                         + "&moneda=" + Uri.EscapeDataString(moneda));
+
     /// <summary>GET api/eurekabank/monedas: monedas disponibles para la conversión.</summary>
     public async Task<string[]> MonedasAsync() =>
         await GetAsync<string[]>(null, "api/eurekabank/monedas") ?? Array.Empty<string>();

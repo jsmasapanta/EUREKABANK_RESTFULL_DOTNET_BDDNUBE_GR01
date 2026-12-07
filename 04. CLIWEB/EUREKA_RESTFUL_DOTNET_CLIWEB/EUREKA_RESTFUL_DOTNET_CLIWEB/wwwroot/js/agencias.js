@@ -21,6 +21,7 @@
   const iconoYo = L.divIcon({ className: 'pin-yo', html: '🧍', iconSize: [30, 30], iconAnchor: [15, 28] });
 
   let origen = null, marcadorYo = null, destino = null, capasRuta = [], rutas = [];
+  let tiempos = null; // codigo -> { duration (s), distance (m) } de la OSRM Table API; null = sin comparar
 
   const marcadores = agencias.map(a => {
     const m = L.marker([a.latitud, a.longitud], { icon: iconoBanco, title: a.nombre }).addTo(mapa);
@@ -39,12 +40,15 @@
   }
 
   function pintarLista() {
-    const lista = agencias.map(a => ({ a, d: origen ? km(origen, { lat: a.latitud, lng: a.longitud }) : null }));
-    if (origen) lista.sort((x, y) => x.d - y.d);
-    $('listaAgencias').innerHTML = lista.map(({ a, d }, i) => `
+    const lista = agencias.map(a => ({ a, d: origen ? km(origen, { lat: a.latitud, lng: a.longitud }) : null, t: tiempos && tiempos[a.codigo] }));
+    // Con la comparación de OSRM se ordena por tiempo de viaje; si falló, por distancia en línea recta.
+    if (tiempos) lista.sort((x, y) => (x.t ? x.t.duration : Infinity) - (y.t ? y.t.duration : Infinity));
+    else if (origen) lista.sort((x, y) => x.d - y.d);
+    $('listaAgencias').innerHTML = lista.map(({ a, d, t }, i) => `
       <li><button type="button" data-codigo="${esc(a.codigo)}" class="${destino && destino.codigo === a.codigo ? 'activa' : ''}">
-        <strong>${esc(a.nombre)}</strong>${origen && i === 0 ? ' <span class="chip-cercana">más cercana</span>' : ''}
-        <span>${esc(a.ciudad)}${d != null ? ' · ' + d.toFixed(1) + ' km en línea recta' : ''}</span>
+        <strong>${esc(a.nombre)}</strong>${origen && i === 0 ? ` <span class="chip-cercana">${tiempos ? 'más conveniente' : 'más cercana'}</span>` : ''}
+        <span>${esc(a.ciudad)}${t ? ` · <b class="chip-tiempo">${Math.round(t.duration / 60)} min</b> · ${(t.distance / 1000).toFixed(1)} km en auto`
+          : d != null ? ' · ' + d.toFixed(1) + ' km en línea recta' : ''}</span>
       </button></li>`).join('');
     document.querySelectorAll('#listaAgencias button').forEach(b =>
       b.onclick = () => elegir(agencias.find(a => a.codigo === b.dataset.codigo)));
@@ -57,8 +61,44 @@
     if (marcadorYo) marcadorYo.setLatLng(latlng); else marcadorYo = L.marker(latlng, { icon: iconoYo, title: 'Usted está aquí' }).addTo(mapa);
     marcadorYo.bindPopup('Usted está aquí').openPopup();
     $('avisoMapa').textContent = texto;
+    tiempos = null;
     pintarLista();
     if (destino) calcularRutas();
+    compararAgencias(texto);
+  }
+
+  // ---------- Comparación de agencias por tiempo de viaje (OSRM Table API) ----------
+  // Una sola consulta da el tiempo y la distancia en auto desde el cliente hasta todas las agencias.
+  async function compararAgencias(texto) {
+    const desde = origen;
+    const url = 'https://router.project-osrm.org/table/v1/driving/'
+      + [`${desde.lng},${desde.lat}`, ...agencias.map(a => `${a.longitud},${a.latitud}`)].join(';')
+      + '?sources=0&destinations=' + agencias.map((_, i) => i + 1).join(';') + '&annotations=duration,distance';
+    try {
+      const r = await fetch(url);
+      const json = await r.json();
+      if (json.code !== 'Ok') throw new Error(json.message || json.code);
+      if (desde !== origen) return; // el usuario marcó otra ubicación mientras tanto
+      tiempos = {};
+      agencias.forEach((a, i) => {
+        const dur = json.durations[0][i], dis = json.distances[0][i];
+        if (dur != null) tiempos[a.codigo] = { duration: dur, distance: dis };
+      });
+      $('avisoMapa').textContent = texto + ' Agencias comparadas por tiempo de viaje en auto (OSRM).';
+      pintarLista();
+      if (!destino) { const mejor = masConveniente(); if (mejor) elegir(mejor); }
+    } catch (e) {
+      if (desde === origen) $('avisoMapa').textContent = texto + ' No se pudo comparar con OSRM; se ordena en línea recta.';
+    }
+  }
+
+  /** La agencia de menor tiempo de viaje; sin comparación, la más cercana en línea recta. */
+  function masConveniente() {
+    if (tiempos) {
+      const con = agencias.filter(a => tiempos[a.codigo]);
+      if (con.length) return con.reduce((m, a) => tiempos[a.codigo].duration < tiempos[m.codigo].duration ? a : m);
+    }
+    return agencias.reduce((m, a) => km(origen, { lat: a.latitud, lng: a.longitud }) < km(origen, { lat: m.latitud, lng: m.longitud }) ? a : m);
   }
 
   $('btnUbicacion').onclick = () => {
@@ -75,9 +115,7 @@
   mapa.on('click', e => ponerOrigen(e.latlng, 'Ubicación marcada en el mapa.'));
 
   $('btnCercana').onclick = () => {
-    if (!origen) return;
-    const cercana = agencias.reduce((m, a) => km(origen, { lat: a.latitud, lng: a.longitud }) < km(origen, { lat: m.latitud, lng: m.longitud }) ? a : m);
-    elegir(cercana);
+    if (origen) elegir(masConveniente());
   };
 
   // ---------- Agencia elegida ----------

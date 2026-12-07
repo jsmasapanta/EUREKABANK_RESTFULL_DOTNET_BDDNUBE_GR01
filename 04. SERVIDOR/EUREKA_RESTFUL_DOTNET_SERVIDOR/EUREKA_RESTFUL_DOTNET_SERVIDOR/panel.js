@@ -5,7 +5,7 @@ const API = new URL("api/eurekabank/", location.href).href;
 const OPERACIONES = {
   Deposito: ["Depósitos", "var(--verde)"], Retiro: ["Retiros", "var(--rojo)"], Transferencia: ["Transferencias", "var(--azul)"],
   Consulta: ["Consultas", "var(--cian)"], Movimientos: ["Movimientos", "var(--morado)"],
-  PagoQR: ["Pagos QR", "var(--amarillo)"], Agencias: ["Mapa de agencias", "#14b8a6"], Conversion: ["Conversión de moneda", "#f472b6"]
+  PagoQR: ["Pagos QR", "var(--amarillo)"], CobroQR: ["Cobros QR", "#fb923c"], Agencias: ["Mapa de agencias", "#14b8a6"], Conversion: ["Conversión de moneda", "#f472b6"]
 };
 const COLOR_CLIENTE = { WEB: "var(--cian)", MOVIL: "var(--verde)", ESCRITORIO: "var(--morado)", CONSOLA: "var(--amarillo)", PANEL: "var(--azul)", OTRO: "#94a3b8" };
 const CLAVE_SESION = "panel_eureka_rest";

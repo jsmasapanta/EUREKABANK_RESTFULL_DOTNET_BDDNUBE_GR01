@@ -109,6 +109,130 @@ public class MashupController : Controller
         return View(modelo);
     }
 
+    // ---------- Cobro QR (el comercio genera el QR con importe fijo) ----------
+
+    /// <summary>GET /Mashup/Cobrar: elegir el comercio y el importe del cobro.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Cobrar()
+    {
+        PrepararVista("Cobrar");
+        var modelo = new CobroQrViewModel();
+        await CargarComerciosAsync(modelo);
+        return View(modelo);
+    }
+
+    /// <summary>POST /Mashup/Cobrar: genera el cobro (PENDIENTE, vence en 10 minutos) y muestra su QR.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Cobrar(CobroQrViewModel entrada)
+    {
+        PrepararVista("Cobrar");
+        var modelo = new CobroQrViewModel { Comercio = entrada.Comercio, Importe = entrada.Importe };
+        await CargarComerciosAsync(modelo);
+        if (!decimal.TryParse((modelo.Importe ?? "").Trim().Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal importe))
+        {
+            modelo.Error = "Escriba el importe con números (ejemplo: 25.00).";
+            return View(modelo);
+        }
+        try
+        {
+            modelo.Cobro = await _cliente.GenerarCobroQrAsync(Token, modelo.Comercio ?? "", importe,
+                HttpContext.Session.GetString(RequiereSesionAttribute.ClaveEmpleado) ?? "");
+            AnotarActividad();
+        }
+        catch (ErrorServicioException ex)
+        {
+            modelo.Error = ex.Message;
+        }
+        return View(modelo);
+    }
+
+    /// <summary>GET /Mashup/EstadoCobro?token=: la pantalla del comercio pregunta cada pocos segundos si ya le pagaron.</summary>
+    [HttpGet]
+    public async Task<IActionResult> EstadoCobro(string token)
+    {
+        try
+        {
+            return Json(await _cliente.ConsultarCobroQrAsync(Token, token));
+        }
+        catch (ErrorServicioException ex)
+        {
+            return StatusCode(409, new { mensaje = ex.Message });
+        }
+    }
+
+    /// <summary>POST /Mashup/CancelarCobro: cancela un cobro que todavía no se paga.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelarCobro(string token)
+    {
+        try
+        {
+            return Json(await _cliente.CancelarCobroQrAsync(Token, token));
+        }
+        catch (ErrorServicioException ex)
+        {
+            return StatusCode(409, new { mensaje = ex.Message });
+        }
+    }
+
+    /// <summary>GET /Mashup/QrCobro?token=: imagen PNG del QR del cobro (la web la pide al API y la entrega).</summary>
+    [HttpGet]
+    public async Task<IActionResult> QrCobro(string token)
+    {
+        try
+        {
+            return File(await _cliente.ImagenQrCobroAsync(token), "image/png");
+        }
+        catch (ErrorServicioException)
+        {
+            return NotFound();
+        }
+    }
+
+    private async Task CargarComerciosAsync(CobroQrViewModel modelo)
+    {
+        try
+        {
+            modelo.Comercios = await _cliente.ListarComerciosAsync(Token);
+        }
+        catch (ErrorServicioException ex)
+        {
+            modelo.Error = ex.Message;
+        }
+    }
+
+    // ---------- Divisas (Frankfurter) ----------
+
+    /// <summary>GET /Mashup/Divisas?cantidad=100&amp;moneda=EUR: convierte una cantidad en dólares (informativo).</summary>
+    [HttpGet]
+    public async Task<IActionResult> Divisas(string? cantidad, string? moneda)
+    {
+        PrepararVista("Divisas");
+        var modelo = new DivisasViewModel { Cantidad = cantidad, Moneda = moneda?.Trim().ToUpperInvariant() };
+        try
+        {
+            modelo.Monedas = await _cliente.MonedasAsync();
+            if (!string.IsNullOrWhiteSpace(cantidad))
+            {
+                if (!decimal.TryParse(cantidad.Trim().Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal valor))
+                {
+                    modelo.Error = "Escriba la cantidad con números (ejemplo: 100 o 75.50).";
+                }
+                else
+                {
+                    modelo.Resultado = await _cliente.ConvertirMontoAsync(Token, valor, modelo.Moneda ?? "");
+                    AnotarActividad();
+                }
+            }
+        }
+        catch (ErrorServicioException ex)
+        {
+            modelo.Error = ex.Message;
+        }
+        return View(modelo);
+    }
+
     // ---------- Agencias ----------
 
     /// <summary>GET /Mashup/Agencias: mapa con las agencias; la ubicación y las rutas se resuelven en el navegador.</summary>

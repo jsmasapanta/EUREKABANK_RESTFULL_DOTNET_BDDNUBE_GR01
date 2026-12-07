@@ -89,11 +89,12 @@ namespace ec.edu.monster.ws
         /// No pide token: el QR es público (va pegado en el local) y solo contiene el identificador, no datos bancarios.
         /// </summary>
         [HttpGet, Route("qr/imagen")]
-        public HttpResponseMessage ImagenQr(string comercio = null)
+        public HttpResponseMessage ImagenQr(string comercio = null, string cobro = null)
         {
             try
             {
-                string contenido = Servicio.ContenidoQrComercio(comercio);
+                // ?cobro=token dibuja el QR de un cobro PENDIENTE; ?comercio=E001, el QR fijo del comercio.
+                string contenido = string.IsNullOrWhiteSpace(cobro) ? Servicio.ContenidoQrComercio(comercio) : Servicio.ContenidoQrCobro(cobro);
                 byte[] png = new QRCoder.PngByteQRCode(new QRCoder.QRCodeGenerator().CreateQrCode(contenido, QRCoder.QRCodeGenerator.ECCLevel.M)).GetGraphic(10);
                 var respuesta = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(png) };
                 respuesta.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
@@ -103,6 +104,10 @@ namespace ec.edu.monster.ws
             {
                 return Request.CreateResponse(HttpStatusCode.NotFound, new ErrorServicio(ex.Codigo, ex.Message));
             }
+            catch (ArgumentException ex)
+            {
+                return Request.CreateResponse(HttpStatusCode.BadRequest, new ErrorServicio("VALOR_INVALIDO", ex.Message));
+            }
             catch (SqlException)
             {
                 return Request.CreateResponse(HttpStatusCode.ServiceUnavailable, new ErrorServicio("ERROR_BD", "No se pudo acceder a la base de datos."));
@@ -110,8 +115,32 @@ namespace ec.edu.monster.ws
         }
 
         /// <summary>
+        /// POST api/eurekabank/cobroqr  { comercio, importe, codEmpleado }  →  CobroQr (PENDIENTE, vence en 10 min)
+        /// El comercio genera un cobro con importe fijo; su QR (EUREKABANK|COBRO|token) se paga una sola vez.
+        /// </summary>
+        [HttpPost, Route("cobroqr")]
+        public IHttpActionResult GenerarCobroQr([FromBody] SolicitudCobroQr s) =>
+            Ejecutar("CobroQR", true, () => Servicio.GenerarCobroQr(Requerido(s)));
+
+        /// <summary>GET api/eurekabank/cobroqr?codigo=token  →  CobroQr con su estado (PENDIENTE, CONFIRMADO, EXPIRADO o CANCELADO)</summary>
+        [HttpGet, Route("cobroqr")]
+        public IHttpActionResult ConsultarCobroQr(string codigo = null) =>
+            Ejecutar("CobroQR", true, () => Servicio.ConsultarCobroQr(codigo));
+
+        /// <summary>POST api/eurekabank/cobroqr/cancelar  { token }  →  CobroQr CANCELADO (solo si estaba PENDIENTE)</summary>
+        [HttpPost, Route("cobroqr/cancelar")]
+        public IHttpActionResult CancelarCobroQr([FromBody] SolicitudCancelarCobro s) =>
+            Ejecutar("CobroQR", true, () => Servicio.CancelarCobroQr(Requerido(s)));
+
+        /// <summary>GET api/eurekabank/divisas?cantidad=100&amp;moneda=EUR  →  la cantidad en dólares convertida con Frankfurter</summary>
+        [HttpGet, Route("divisas")]
+        public IHttpActionResult ConvertirMonto(decimal cantidad = 0, string moneda = null) =>
+            Ejecutar("Conversion", true, () => Servicio.ConvertirMonto(cantidad, moneda));
+
+        /// <summary>
         /// POST api/eurekabank/pagoqr  { codigoQr, cuenta, claveCuenta, importe, codEmpleado, claveIdempotencia }  →  Pago (comprobante)
-        /// Debita al cliente (011 Pago QR) y acredita al comercio (012 Cobro QR) en una transacción.
+        /// Debita al cliente (011 Pago QR) y acredita al comercio (012 Cobro QR) en una transacción. En un cobro QR
+        /// el importe es el guardado en el servidor (se ignora el que mande el cliente).
         /// </summary>
         [HttpPost, Route("pagoqr")]
         public IHttpActionResult RegistrarPagoQr([FromBody] SolicitudPagoQr s) =>

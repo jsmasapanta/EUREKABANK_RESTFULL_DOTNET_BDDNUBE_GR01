@@ -49,8 +49,18 @@
                     <label for="ClaveCuenta">Clave de la cuenta (6 dígitos)</label>
                     <input id="ClaveCuenta" name="ClaveCuenta" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off" />
 
-                    <label for="Importe">Importe en dólares</label>
-                    <input id="Importe" name="Importe" value="@Model.Importe" inputmode="decimal" placeholder="Ej.: 45.50" />
+                    @if (co.ImporteCobro != null)
+                    {
+                        @* Cobro QR: el importe lo fija el comercio y el servidor usa el suyo, no el del formulario. *@
+                        <label for="Importe">Importe del cobro (fijo)</label>
+                        <input id="Importe" name="Importe" value="@co.ImporteCobro.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" readonly />
+                        <p class="ayuda pequena">Cobro QR: vence a las @co.VenceCobro?.ToString("HH:mm:ss") y se paga una sola vez.</p>
+                    }
+                    else
+                    {
+                        <label for="Importe">Importe en dólares</label>
+                        <input id="Importe" name="Importe" value="@Model.Importe" inputmode="decimal" placeholder="Ej.: 45.50" />
+                    }
 
                     <button type="submit" class="boton boton-color ancho">PAGAR A @co.Nombre.ToUpperInvariant()</button>
                 </form>
@@ -71,7 +81,7 @@
         <aside class="historial">
             <h2>¿Cómo funciona?</h2>
             <ul>
-                <li>El QR solo tiene <code>EUREKABANK|PAY|</code> y un identificador: ni cuenta, ni saldo, ni claves.</li>
+                <li>El QR solo tiene <code>EUREKABANK|PAY|</code> (fijo del comercio) o <code>EUREKABANK|COBRO|</code> (cobro con importe fijo, vence en 10 min) y un identificador: ni cuenta, ni saldo, ni claves.</li>
                 <li>El servidor identifica al comercio y valida la clave de la cuenta y el saldo.</li>
                 <li>Se debita la cuenta (Pago QR, 011) y se acredita al comercio (Cobro QR, 012) en una sola transacción en AWS.</li>
                 <li>Si el formulario se envía dos veces, el pago no se cobra de nuevo.</li>

@@ -1,0 +1,56 @@
+@model DivisasViewModel
+@{
+    ViewData["Title"] = "Divisas";
+}
+
+<div class="tema-divisas">
+    <h1 class="titulo">Divisas</h1>
+    <p class="ayuda">Escriba una cantidad en dólares y elija la moneda de destino. La tasa la publica la API externa Frankfurter.</p>
+
+    <div class="columnas">
+        <section class="tarjeta">
+            <form asp-action="Divisas" method="get" autocomplete="off">
+                <label for="cantidad">Cantidad (USD)</label>
+                <input id="cantidad" name="cantidad" value="@Model.Cantidad" inputmode="decimal" placeholder="Ej.: 100" autofocus />
+
+                <label for="moneda">Moneda de destino</label>
+                <select id="moneda" name="moneda" class="selector">
+                    @foreach (var m in Model.Monedas)
+                    {
+                        <option value="@m" selected="@(m == Model.Moneda)">@m · @Formato.NombreMoneda(m)</option>
+                    }
+                </select>
+
+                <button type="submit" class="boton boton-color ancho">CONVERTIR</button>
+            </form>
+
+            <hr />
+            @if (!string.IsNullOrEmpty(Model.Error))
+            {
+                <div class="resultado error"><strong>No se pudo convertir</strong><p>@Model.Error</p></div>
+            }
+            else if (Model.Resultado != null)
+            {
+                var r = Model.Resultado;
+                <div class="resultado">
+                    <strong>@Formato.Dinero(r.Resultado) @r.Destino</strong>
+                    <p>$ @Formato.Dinero(r.Cantidad) USD · 1 USD = @r.Tasa.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) @r.Destino · tasa del @r.FechaTasa</p>
+                    <p>@r.Fuente</p>
+                </div>
+            }
+            else
+            {
+                <div class="resultado vacio"><strong>—</strong></div>
+            }
+        </section>
+
+        <aside class="historial">
+            <h2>Nota</h2>
+            <ul>
+                <li>La conversión es informativa: EurekaBank no hace operaciones cambiarias y sus cuentas están en dólares (moneda de Ecuador).</li>
+                <li>Las tasas son de referencia (no cotizaciones en tiempo real) y el servidor las guarda 30 minutos.</li>
+                <li>El saldo de una cuenta también se puede ver en otra moneda desde Movimientos.</li>
+            </ul>
+        </aside>
+    </div>
+</div>

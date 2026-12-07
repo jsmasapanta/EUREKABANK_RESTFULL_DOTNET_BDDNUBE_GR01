@@ -105,6 +105,8 @@ public sealed class ControladorEureka
 
     public Task<Conversion> ConvertirSaldoAsync(string cuenta, string moneda) => _cliente.ConvertirSaldoAsync(cuenta, moneda);
 
+    public Task<ConversionMonto> ConvertirMontoAsync(decimal cantidad, string moneda) => _cliente.ConvertirMontoAsync(cantidad, moneda);
+
     public Task<string[]> MonedasAsync() => _cliente.MonedasAsync();
 
     /// <summary>Anota una línea (ya formateada por la vista) en la lista de la sesión.</summary>

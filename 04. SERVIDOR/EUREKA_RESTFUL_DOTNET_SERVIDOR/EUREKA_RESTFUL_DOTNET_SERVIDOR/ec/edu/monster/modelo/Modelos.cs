@@ -40,8 +40,57 @@ namespace ec.edu.monster.modelo
         public string Ruc { get; set; }
         public string Direccion { get; set; }
         public string Telefono { get; set; }
-        /// <summary>Texto que va dentro del QR: EUREKABANK|PAY|token.</summary>
+        /// <summary>Texto que va dentro del QR: EUREKABANK|PAY|token (QR fijo) o EUREKABANK|COBRO|token (cobro).</summary>
         public string ContenidoQr { get; set; }
+        /// <summary>Solo si el QR leído es un cobro: importe fijo que se pagará (lo pone el servidor, no el cliente).</summary>
+        public decimal? ImporteCobro { get; set; }
+        /// <summary>Solo si el QR leído es un cobro: hasta cuándo se puede pagar.</summary>
+        public DateTime? VenceCobro { get; set; }
+    }
+
+    /// <summary>
+    /// Cobro QR (tabla SolicitudPagoQR): el comercio lo genera con un importe fijo; vence a los 10 minutos y se paga una vez.
+    /// Estado: PENDIENTE, CONFIRMADO (pagado), EXPIRADO o CANCELADO.
+    /// </summary>
+    public class CobroQr
+    {
+        public string Token { get; set; }
+        public string ContenidoQr { get; set; }
+        public string CodigoComercio { get; set; }
+        public string Comercio { get; set; }
+        public decimal Importe { get; set; }
+        public string Moneda { get; set; }
+        public DateTime Creado { get; set; }
+        public DateTime Vence { get; set; }
+        public string Estado { get; set; }
+        /// <summary>Referencia del pago cuando ya está CONFIRMADO.</summary>
+        public string ReferenciaPago { get; set; }
+    }
+
+    /// <summary>POST api/eurekabank/cobroqr</summary>
+    public class SolicitudCobroQr
+    {
+        public string Comercio { get; set; }
+        public decimal Importe { get; set; }
+        public string CodEmpleado { get; set; }
+    }
+
+    /// <summary>POST api/eurekabank/cobroqr/cancelar</summary>
+    public class SolicitudCancelarCobro
+    {
+        public string Token { get; set; }
+    }
+
+    /// <summary>Respuesta de GET api/eurekabank/divisas: una cantidad en dólares convertida con la tasa de Frankfurter.</summary>
+    public class ConversionMonto
+    {
+        public decimal Cantidad { get; set; }
+        public string Origen { get; set; }
+        public string Destino { get; set; }
+        public decimal Tasa { get; set; }
+        public decimal Resultado { get; set; }
+        public string FechaTasa { get; set; }
+        public string Fuente { get; set; }
     }
 
     /// <summary>Pago QR registrado (tabla Pago). Es también el comprobante.</summary>
