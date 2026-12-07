@@ -41,6 +41,27 @@ Todos piden `monster` / `monster69`, muestran los intentos restantes que envía 
 
 ---
 
+## Mashup: pagos QR, agencias con rutas y conversión de moneda
+
+Ampliación del taller de **Mashups** del Ing. Campaña (adaptado de Java/MySQL a .NET/SQL Server en AWS). **Consola y escritorio** solo llevan la base a la nube; los mashups están en **web y móvil**.
+
+| Módulo | Qué hace | Servicios externos |
+|---|---|---|
+| **Pagar con QR** | Leer el QR del comercio, ver sus datos, pagar con la clave de 6 dígitos de la cuenta, comprobante e historial | QRCoder (genera el PNG en el servidor) · html5-qrcode (web) · ZXing.Net.Maui (cámara de la tablet) |
+| **Agencias** | Mapa con las agencias, ubicación del cliente (GPS o toque en el mapa), agencia más cercana, rutas alternativas con la **mejor ruta** e indicaciones | Leaflet + OpenStreetMap · Geolocation API / GPS de la tablet · OSRM |
+| **Conversión** | Saldo de la cuenta en EUR, COP, PEN, MXN, BRL, CLP, ARS, GBP, JPY o CNY (el banco sigue en dólares) | API Frankfurter (`api.frankfurter.dev`, sin clave) |
+
+- **Base (`03. BDD/05_Mashup.sql`):** tablas `Agencia` (latitud/longitud), `Establecimiento` (comercio con su cuenta receptora), `CodigoQR` (token UUID) y `Pago` (con clave de idempotencia única); movimientos **011 Pago QR** y **012 Cobro QR**; 6 agencias y 3 comercios de ejemplo (datos ilustrativos).
+- **QR:** contiene solo `EUREKABANK|PAY|<uuid>` — ni cuenta, ni saldo, ni claves. El pago lo autoriza la **clave de la cuenta** y el servidor debita y acredita en **una sola transacción**; reenviar el mismo pago **no cobra dos veces**.
+- **API:** `GET agencias`, `GET comercios`, `GET qr?codigo=`, `GET qr/imagen?comercio=` (sin token: el QR va impreso), `POST pagoqr`, `GET pagos?cuenta=`, `GET conversion?cuenta=&moneda=`, `GET monedas`. El panel tiene la pestaña **Comercios QR**.
+- **Cámara y GPS en el navegador** solo funcionan con **https o localhost**: `publicar_web_iis.ps1` agrega `https://IP:5443` (certificado de prueba: aceptar el aviso la primera vez). Sin https, el QR se puede **subir como foto** o escribir, y la ubicación se marca tocando el mapa.
+
+| Web: pago QR | Web: mejor ruta (OSRM) | Móvil: pago QR con la cámara |
+|:-:|:-:|:-:|
+| <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIWEB/13_pagoqr_comprobante.png" width="300"> | <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIWEB/16_agencias_mejor_ruta.png" width="300"> | <img src="05.%20DOCUMENTACI%C3%93N/capturas/CLIMOV/16_pagoqr_comprobante.png" width="170"> |
+
+---
+
 ## 1. Arquitectura
 
 ```
@@ -326,11 +347,11 @@ Para las capturas y pruebas se usaron las cuentas 00100001, 00100002 y 00200003.
 
 | Archivo | Contenido |
 |---|---|
-| `01. UML/01. ERS/ERS_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Especificación de requisitos (IEEE 830): 19 RF y 9 RNF |
+| `01. UML/01. ERS/ERS_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Especificación de requisitos (IEEE 830): 26 RF (RF20–RF26 del mashup) y 9 RNF |
 | `01. UML/02. ECUD/ECUD_EUREKABANK_RESTFUL_DOTNET_BDD_GR01.docx` | Casos de uso CU01–CU08 con sus diagramas de casos de uso, actividad y secuencia |
 | `01. UML/03. DIAGRAMAS/` | Diagramas en PowerDesigner 16.7: 5 de casos de uso, 4 de actividad, 8 de secuencia, clases y arquitectura |
-| `05. DOCUMENTACIÓN/WS_REST_EUREKABANK_DOTNET_BDDNUBE_GRUPO_1.docx` | Documento técnico con el formato de la referencia (116 páginas): AWS RDS, base de datos, servidor, clientes, código y capturas |
-| `05. DOCUMENTACIÓN/REST_EUREKABANK_BDD_NUBE_DOTNET_GRUPO_1.pptx` | Manual en presentación (54 diapositivas) |
+| `05. DOCUMENTACIÓN/WS_REST_EUREKABANK_DOTNET_BDDNUBE_GRUPO_1.docx` | Documento técnico con el formato de la referencia (159 páginas): AWS RDS, base de datos, servidor, clientes, mashup (QR, mapas y moneda), código y capturas |
+| `05. DOCUMENTACIÓN/REST_EUREKABANK_BDD_NUBE_DOTNET_GRUPO_1.pptx` | Manual en presentación (63 diapositivas, con la sección del mashup) |
 | `05. DOCUMENTACIÓN/capturas/` | Capturas reales contra AWS: consola de AWS, BDD (sqlcmd), servidor (panel y respuestas JSON), consola, escritorio, web y móvil (tablet) |
 
 Al abrir el manual en Word, si el índice aparece vacío: clic derecho sobre él → **Actualizar campo**.
