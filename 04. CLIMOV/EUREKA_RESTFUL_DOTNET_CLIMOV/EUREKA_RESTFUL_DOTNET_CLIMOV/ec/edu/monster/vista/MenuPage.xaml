@@ -63,6 +63,14 @@
                 </VerticalStackLayout>
             </Grid>
 
+            <!-- Mashup: pagos QR y mapa de agencias con rutas -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Button Grid.Column="0" Text="▣  Pagar con QR" Clicked="OnPagoQrClicked" BackgroundColor="#D97706" TextColor="White"
+                        FontAttributes="Bold" FontSize="15" HeightRequest="56" CornerRadius="16" />
+                <Button Grid.Column="1" Text="⌖  Agencias" Clicked="OnAgenciasClicked" BackgroundColor="#0F766E" TextColor="White"
+                        FontAttributes="Bold" FontSize="15" HeightRequest="56" CornerRadius="16" />
+            </Grid>
+
             <Border Padding="16" BackgroundColor="{DynamicResource Tarjeta}" StrokeThickness="0" StrokeShape="RoundRectangle 14">
                 <VerticalStackLayout Spacing="6">
                     <Label Text="Operaciones de esta sesión" FontAttributes="Bold" TextColor="{DynamicResource Texto}" />

@@ -10,6 +10,83 @@ namespace ec.edu.monster.modelo
         public const string TipoRetiro = "004";
         public const string TipoTransferenciaIngreso = "008";
         public const string TipoTransferenciaSalida = "009";
+        public const string TipoPagoQr = "011";
+        public const string TipoCobroQr = "012";
+    }
+
+    // ---------- Mashup: agencias, pagos QR y conversión de moneda ----------
+
+    /// <summary>Agencia del banco con sus coordenadas (tabla Agencia). El mapa la ubica y OSRM calcula la ruta hacia ella.</summary>
+    public class Agencia
+    {
+        public string Codigo { get; set; }
+        public string Nombre { get; set; }
+        public string Direccion { get; set; }
+        public string Ciudad { get; set; }
+        public string Provincia { get; set; }
+        public string Telefono { get; set; }
+        public string Correo { get; set; }
+        public decimal Latitud { get; set; }
+        public decimal Longitud { get; set; }
+        public string Horario { get; set; }
+        public string Servicios { get; set; }
+    }
+
+    /// <summary>Comercio identificado por un código QR. No incluye la cuenta receptora: el cliente no la necesita ver.</summary>
+    public class Comercio
+    {
+        public string Codigo { get; set; }
+        public string Nombre { get; set; }
+        public string Ruc { get; set; }
+        public string Direccion { get; set; }
+        public string Telefono { get; set; }
+        /// <summary>Texto que va dentro del QR: EUREKABANK|PAY|token.</summary>
+        public string ContenidoQr { get; set; }
+    }
+
+    /// <summary>Pago QR registrado (tabla Pago). Es también el comprobante.</summary>
+    public class Pago
+    {
+        public string Referencia { get; set; }
+        public DateTime Fecha { get; set; }
+        public string Cuenta { get; set; }
+        public string Cliente { get; set; }
+        public string Comercio { get; set; }
+        public string Ruc { get; set; }
+        public decimal Importe { get; set; }
+        public string Moneda { get; set; }
+        public string Estado { get; set; }
+        public int Movimiento { get; set; }
+        public string Empleado { get; set; }
+        /// <summary>Saldo de la cuenta de origen después del pago (solo en la respuesta del pago).</summary>
+        public decimal? SaldoCuenta { get; set; }
+    }
+
+    /// <summary>POST api/eurekabank/pagoqr</summary>
+    public class SolicitudPagoQr
+    {
+        /// <summary>Lo leído del QR (EUREKABANK|PAY|token) o el token solo.</summary>
+        public string CodigoQr { get; set; }
+        public string Cuenta { get; set; }
+        /// <summary>Clave de 6 dígitos de la cuenta: es la autorización del cliente dueño de la cuenta.</summary>
+        public string ClaveCuenta { get; set; }
+        public decimal Importe { get; set; }
+        public string CodEmpleado { get; set; }
+        /// <summary>Identificador único que genera el cliente por cada intento de pago: un reenvío no cobra dos veces.</summary>
+        public string ClaveIdempotencia { get; set; }
+    }
+
+    /// <summary>Respuesta de GET api/eurekabank/conversion: saldo de la cuenta en otra moneda con la tasa de Frankfurter.</summary>
+    public class Conversion
+    {
+        public string Cuenta { get; set; }
+        public decimal SaldoUsd { get; set; }
+        public string Moneda { get; set; }
+        public decimal Tasa { get; set; }
+        public decimal SaldoConvertido { get; set; }
+        /// <summary>Fecha de la tasa que publica la fuente (no es cotización en tiempo real).</summary>
+        public string FechaTasa { get; set; }
+        public string Fuente { get; set; }
     }
 
     // Objetos que viajan en JSON. Web API los escribe en camelCase (codigo, cliente, saldo...): ver WebApiConfig.

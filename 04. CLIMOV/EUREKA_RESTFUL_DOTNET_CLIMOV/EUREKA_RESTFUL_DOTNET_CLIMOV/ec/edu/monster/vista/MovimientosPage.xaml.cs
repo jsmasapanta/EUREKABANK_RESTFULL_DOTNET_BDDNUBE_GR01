@@ -37,9 +37,12 @@ public partial class MovimientosPage : ContentPage
             CajaGrafico.IsVisible = movimientos.Length > 0;
             Grafico.Invalidate();
             MostrarMovimientos(movimientos);
+            _cuenta = datos.Codigo;
+            await PrepararConversionAsync();
         }
         catch (ErrorServicioException ex)
         {
+            CajaConversion.IsVisible = false;
             TarjetaCuenta.IsVisible = false;
             CajaGrafico.IsVisible = false;
             LblTituloLista.IsVisible = false;
@@ -86,6 +89,46 @@ public partial class MovimientosPage : ContentPage
         if (movimientos.Length == 0)
         {
             ListaMovimientos.Children.Add(new Label { Text = "La cuenta no tiene movimientos.", TextColor = Tema.Recurso("TextoSuave") });
+        }
+    }
+
+    // ---------- Mashup: conversión de moneda (API Frankfurter, a través del servidor) ----------
+
+    private string? _cuenta;
+
+    private async Task PrepararConversionAsync()
+    {
+        LblConvertido.IsVisible = false;
+        LblTasa.Text = "Referencial: la cuenta sigue en dólares; la tasa la publica la API externa Frankfurter.";
+        if (PickMoneda.ItemsSource == null)
+        {
+            try
+            {
+                PickMoneda.ItemsSource = (await _controlador.MonedasAsync()).ToList();
+            }
+            catch (ErrorServicioException)
+            {
+                return; // sin monedas no se muestra la conversión; la cuenta se ve igual
+            }
+        }
+        PickMoneda.SelectedIndex = -1;
+        CajaConversion.IsVisible = true;
+    }
+
+    private async void OnMonedaElegida(object? sender, EventArgs e)
+    {
+        if (PickMoneda.SelectedItem is not string moneda || _cuenta == null) return;
+        try
+        {
+            Conversion c = await _controlador.ConvertirSaldoAsync(_cuenta, moneda);
+            LblConvertido.Text = $"{Formato.Dinero(c.SaldoConvertido)} {c.Moneda}";
+            LblConvertido.IsVisible = true;
+            LblTasa.Text = $"= $ {Formato.Dinero(c.SaldoUsd)} USD · 1 USD = {c.Tasa.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)} {c.Moneda} · tasa del {c.FechaTasa} · {c.Fuente}";
+        }
+        catch (ErrorServicioException ex)
+        {
+            LblConvertido.IsVisible = false;
+            LblTasa.Text = "✖ " + ex.Message;
         }
     }
 

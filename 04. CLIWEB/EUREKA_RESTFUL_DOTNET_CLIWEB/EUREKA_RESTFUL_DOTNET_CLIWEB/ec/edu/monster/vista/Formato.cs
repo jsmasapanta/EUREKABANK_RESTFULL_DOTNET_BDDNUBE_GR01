@@ -20,6 +20,14 @@ public static class Formato
     /// <summary>El servidor manda la acción (INGRESO o SALIDA); aquí solo se elige el color y el signo.</summary>
     public static bool EsIngreso(Movimiento m) => m.Accion == "INGRESO";
 
+    /// <summary>Nombre de las monedas que ofrece la conversión (mashup con Frankfurter).</summary>
+    public static string NombreMoneda(string codigo) => codigo switch
+    {
+        "EUR" => "Euro", "COP" => "Peso colombiano", "PEN" => "Sol peruano", "MXN" => "Peso mexicano",
+        "BRL" => "Real brasileño", "CLP" => "Peso chileno", "ARS" => "Peso argentino", "GBP" => "Libra esterlina",
+        "JPY" => "Yen japonés", "CNY" => "Yuan chino", _ => codigo
+    };
+
     /// <summary>Número de cuenta en dos grupos, como en una tarjeta: 0010 0001.</summary>
     public static string NumeroTarjeta(string cuenta) =>
         cuenta.Length == 8 ? cuenta[..4] + " " + cuenta[4..] : cuenta;

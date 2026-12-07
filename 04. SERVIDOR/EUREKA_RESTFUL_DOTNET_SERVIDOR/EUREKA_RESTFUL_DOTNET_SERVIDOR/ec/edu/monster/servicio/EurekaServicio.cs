@@ -28,7 +28,7 @@ namespace ec.edu.monster.servicio
     /// Patrón Singleton: no guarda estado propio, así que una sola instancia atiende todas las peticiones.
     /// Depósito, retiro y transferencia se hacen dentro de una transacción: o se graba todo o nada.
     /// </summary>
-    public sealed class EurekaServicio
+    public sealed partial class EurekaServicio
     {
         private const decimal ImporteMaximo = 1000000m;
 
@@ -437,7 +437,7 @@ namespace ec.edu.monster.servicio
     }
 
     /// <summary>Validaciones de formato. Lanzan ArgumentException con un mensaje para el usuario.</summary>
-    internal static class Validacion
+    internal static partial class Validacion
     {
         /// <summary>Las cuentas de EurekaBank tienen 8 dígitos (CHAR(8)).</summary>
         public static string Cuenta(string cuenta, string nombre)

@@ -33,6 +33,38 @@
             <div class="tb-pie">@c.Sucursal · @c.Estado · desde @c.FechaCreacion.ToString("MM/yyyy") · <b>MONSTER · EUREKA BANK</b></div>
         </section>
 
+        @* Mashup: saldo en otra moneda con la tasa de referencia de la API Frankfurter (el banco sigue en dólares). *@
+        <section class="tarjeta conversion">
+            <form asp-action="Movimientos" method="get" class="fila-conversion">
+                <input type="hidden" name="cuenta" value="@c.Codigo" />
+                <label for="moneda">💱 Ver el saldo en</label>
+                <select id="moneda" name="moneda" onchange="this.form.submit()">
+                    <option value="">— elegir moneda —</option>
+                    @foreach (var m in Model.Monedas)
+                    {
+                        <option value="@m" selected="@(m == Model.Moneda)">@m · @Formato.NombreMoneda(m)</option>
+                    }
+                </select>
+                <noscript><button type="submit" class="boton boton-color">CONVERTIR</button></noscript>
+            </form>
+            @if (Model.Conversion != null)
+            {
+                var v = Model.Conversion;
+                <p class="conversion-valor">
+                    <strong>@Formato.Dinero(v.SaldoConvertido) @v.Moneda</strong>
+                    <span>= $ @Formato.Dinero(v.SaldoUsd) USD · 1 USD = @v.Tasa.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) @v.Moneda · tasa del @v.FechaTasa · @v.Fuente</span>
+                </p>
+            }
+            else if (!string.IsNullOrEmpty(Model.ErrorConversion))
+            {
+                <p class="mensaje-error izquierda">@Model.ErrorConversion</p>
+            }
+            else
+            {
+                <p class="ayuda">Referencial: la cuenta sigue en dólares; la tasa la publica la API externa Frankfurter.</p>
+            }
+        </section>
+
         @if (Model.Movimientos.Count > 0)
         {
             <div class="graficos">

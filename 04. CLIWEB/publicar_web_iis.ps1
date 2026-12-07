@@ -54,6 +54,24 @@ New-Website -Name $Sitio -Port $Puerto -PhysicalPath $Destino -ApplicationPool $
 icacls $Destino /grant "IIS AppPool\$($Sitio):(OI)(CI)RX" /T /Q | Out-Null
 # Permiso de escritura solo sobre appsettings.json: "Cambiar servidor" del login lo guarda ahí.
 icacls (Join-Path $Destino 'appsettings.json') /grant "IIS AppPool\$($Sitio):M" /Q | Out-Null
+
+# Mashup: la cámara (pago QR) y el GPS (mapa de agencias) del navegador solo funcionan en páginas https
+# (o en localhost). Se agrega https en el 5443 con un certificado de prueba: el navegador mostrará un aviso
+# la primera vez ("Configuración avanzada → Continuar"); después la cámara y la ubicación quedan permitidas.
+$PuertoSeguro = 5443
+$cert = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.FriendlyName -eq 'EUREKA REST WEB' -and $_.NotAfter -gt (Get-Date) } | Select-Object -First 1
+if (-not $cert) {
+    $cert = New-SelfSignedCertificate -DnsName 'localhost', $env:COMPUTERNAME -CertStoreLocation Cert:\LocalMachine\My `
+        -FriendlyName 'EUREKA REST WEB' -NotAfter (Get-Date).AddYears(2)
+}
+New-WebBinding -Name $Sitio -Protocol https -Port $PuertoSeguro | Out-Null
+try {
+    (Get-WebBinding -Name $Sitio -Protocol https).AddSslCertificate($cert.Thumbprint, 'My')
+} catch {
+    # Ya había un certificado en ese puerto (publicación anterior): se reemplaza.
+    netsh http delete sslcert ipport=0.0.0.0:$PuertoSeguro | Out-Null
+    (Get-WebBinding -Name $Sitio -Protocol https).AddSslCertificate($cert.Thumbprint, 'My')
+}
 Start-WebAppPool -Name $Sitio
 Start-Website -Name $Sitio
 
@@ -61,7 +79,7 @@ Start-Website -Name $Sitio
 Paso "4/5  Abriendo el puerto $Puerto en el firewall..."
 Get-NetFirewallRule -DisplayName "EUREKA REST WEB $Puerto" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 New-NetFirewallRule -DisplayName "EUREKA REST WEB $Puerto" -Direction Inbound -Protocol TCP `
-    -LocalPort $Puerto -Action Allow -Profile Any -RemoteAddress LocalSubnet | Out-Null
+    -LocalPort $Puerto, $PuertoSeguro -Action Allow -Profile Any -RemoteAddress LocalSubnet | Out-Null
 
 # 5. Comprobación
 Paso '5/5  Comprobando...'
@@ -74,4 +92,4 @@ try {
 
 $ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127|169)\.' -and $_.InterfaceAlias -match 'Wi-?Fi|Ethernet' }
 Write-Host "`nListo. Desde otros equipos de la red:" -ForegroundColor Green
-foreach ($ip in $ips) { Write-Host ("   {0,-12} http://{1}:{2}" -f $ip.InterfaceAlias, $ip.IPAddress, $Puerto) }
+foreach ($ip in $ips) { Write-Host ("   {0,-12} http://{1}:{2}   (con cámara y GPS: https://{1}:{3})" -f $ip.InterfaceAlias, $ip.IPAddress, $Puerto, $PuertoSeguro) }

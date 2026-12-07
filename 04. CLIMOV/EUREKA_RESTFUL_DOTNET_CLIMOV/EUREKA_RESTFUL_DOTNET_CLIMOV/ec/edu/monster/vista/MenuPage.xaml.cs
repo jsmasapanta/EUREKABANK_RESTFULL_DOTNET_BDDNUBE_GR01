@@ -62,6 +62,12 @@ public partial class MenuPage : ContentPage
     private async void OnTransferenciaClicked(object? sender, EventArgs e) =>
         await Navigation.PushAsync(new OperacionPage(TipoOperacion.Transferencia));
 
+    private async void OnPagoQrClicked(object? sender, EventArgs e) =>
+        await Navigation.PushAsync(new PagoQrPage());
+
+    private async void OnAgenciasClicked(object? sender, EventArgs e) =>
+        await Navigation.PushAsync(new AgenciasPage());
+
     private async void OnCerrarSesionClicked(object? sender, EventArgs e)
     {
         if (await DisplayAlert("Cerrar sesión", "¿Desea salir de EurekaBank?", "Sí", "No"))

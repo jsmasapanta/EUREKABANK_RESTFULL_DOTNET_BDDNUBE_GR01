@@ -1,0 +1,47 @@
+@model PagosViewModel
+@{
+    ViewData["Title"] = "Historial de pagos QR";
+}
+
+<div class="tema-qr">
+    <h1 class="titulo">Historial de pagos QR</h1>
+    <p class="ayuda">Pagos a comercios hechos desde una cuenta. <a asp-action="PagoQr" class="enlace">← Nuevo pago</a></p>
+
+    <form asp-action="Pagos" method="get" class="fila-consulta">
+        <input name="cuenta" value="@Model.Cuenta" inputmode="numeric" placeholder="Ej.: 00100001" autofocus autocomplete="off" />
+        <button type="submit" class="boton boton-color">CONSULTAR</button>
+    </form>
+
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <p class="mensaje-error izquierda">@Model.Error</p>
+    }
+    else if (!string.IsNullOrEmpty(Model.Cuenta))
+    {
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr><th>Referencia</th><th>Fecha</th><th>Comercio</th><th class="derecha">Importe</th><th>Mov.</th><th>Estado</th><th>Empleado</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model.Pagos)
+                    {
+                        <tr>
+                            <td>@p.Referencia</td>
+                            <td>@p.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@p.Comercio</td>
+                            <td class="derecha salida">−@Formato.Dinero(p.Importe)</td>
+                            <td>@p.Movimiento</td>
+                            <td>@p.Estado</td>
+                            <td>@p.Empleado</td>
+                        </tr>
+                    }
+                    @if (Model.Pagos.Count == 0)
+                    {
+                        <tr><td colspan="7" class="vacio">La cuenta no tiene pagos QR.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

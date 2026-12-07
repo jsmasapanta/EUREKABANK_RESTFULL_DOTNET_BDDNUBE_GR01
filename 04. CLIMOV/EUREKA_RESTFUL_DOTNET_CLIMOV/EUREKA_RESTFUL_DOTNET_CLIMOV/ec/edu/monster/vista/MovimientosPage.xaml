@@ -48,6 +48,18 @@
                 </Grid>
             </Border>
 
+            <!-- Mashup: saldo en otra moneda con la tasa de la API Frankfurter -->
+            <Border x:Name="CajaConversion" IsVisible="False" Padding="14" BackgroundColor="{DynamicResource Tarjeta}"
+                    StrokeThickness="0" StrokeShape="RoundRectangle 14">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="💱 Ver el saldo en otra moneda" FontAttributes="Bold" TextColor="{DynamicResource Texto}" />
+                    <Picker x:Name="PickMoneda" Title="Elegir moneda" TextColor="{DynamicResource Texto}" SelectedIndexChanged="OnMonedaElegida" />
+                    <Label x:Name="LblConvertido" FontSize="22" FontAttributes="Bold" TextColor="#0D6EFD" IsVisible="False" />
+                    <Label x:Name="LblTasa" FontSize="12" TextColor="{DynamicResource TextoSuave}"
+                           Text="Referencial: la cuenta sigue en dólares; la tasa la publica la API externa Frankfurter." />
+                </VerticalStackLayout>
+            </Border>
+
             <!-- Gráficos -->
             <Border x:Name="CajaGrafico" IsVisible="False" Padding="12" BackgroundColor="{DynamicResource Tarjeta}"
                     StrokeThickness="0" StrokeShape="RoundRectangle 14">

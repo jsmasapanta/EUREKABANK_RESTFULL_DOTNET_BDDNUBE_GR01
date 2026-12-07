@@ -144,6 +144,26 @@ public sealed class ClienteRest
         (await PostAsync<ResultadoOperacion>("api/eurekabank/transferencia",
             new SolicitudTransferencia { CuentaOrigen = origen, CuentaDestino = destino, Importe = importe, CodEmpleado = codEmpleado })).Saldo;
 
+    // ---------- Mashup ----------
+
+    public async Task<Agencia[]> ListarAgenciasAsync() =>
+        await GetAsync<Agencia[]>("api/eurekabank/agencias") ?? Array.Empty<Agencia>();
+
+    public Task<Comercio> IdentificarComercioAsync(string codigo) =>
+        GetAsync<Comercio>("api/eurekabank/qr?codigo=" + Uri.EscapeDataString(codigo));
+
+    public Task<Pago> PagarQrAsync(SolicitudPagoQr solicitud) =>
+        PostAsync<Pago>("api/eurekabank/pagoqr", solicitud);
+
+    public async Task<Pago[]> TraerPagosAsync(string cuenta) =>
+        await GetAsync<Pago[]>("api/eurekabank/pagos?cuenta=" + Uri.EscapeDataString(cuenta)) ?? Array.Empty<Pago>();
+
+    public Task<Conversion> ConvertirSaldoAsync(string cuenta, string moneda) =>
+        GetAsync<Conversion>("api/eurekabank/conversion?cuenta=" + Uri.EscapeDataString(cuenta) + "&moneda=" + Uri.EscapeDataString(moneda));
+
+    public async Task<string[]> MonedasAsync() =>
+        await GetAsync<string[]>("api/eurekabank/monedas") ?? Array.Empty<string>();
+
     // ---------- HTTP ----------
 
     private Task<T> GetAsync<T>(string ruta) =>

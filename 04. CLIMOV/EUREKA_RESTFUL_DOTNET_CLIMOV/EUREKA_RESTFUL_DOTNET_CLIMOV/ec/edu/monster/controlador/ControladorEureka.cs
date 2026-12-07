@@ -87,6 +87,26 @@ public sealed class ControladorEureka
     public Task<decimal> RegistrarTransferenciaAsync(string origen, string destino, decimal importe) =>
         _cliente.RegistrarTransferenciaAsync(origen, destino, importe, CodigoEmpleado());
 
+    // ---------- Mashup: agencias, pago QR y conversión ----------
+
+    public Task<Agencia[]> ListarAgenciasAsync() => _cliente.ListarAgenciasAsync();
+
+    public Task<Comercio> IdentificarComercioAsync(string codigoQr) => _cliente.IdentificarComercioAsync(codigoQr);
+
+    /// <param name="claveIdempotencia">Mismo valor si se reintenta el mismo pago: el servidor no cobra dos veces.</param>
+    public Task<Pago> PagarQrAsync(string codigoQr, string cuenta, string claveCuenta, decimal importe, string claveIdempotencia) =>
+        _cliente.PagarQrAsync(new SolicitudPagoQr
+        {
+            CodigoQr = codigoQr, Cuenta = cuenta, ClaveCuenta = claveCuenta, Importe = importe,
+            CodEmpleado = CodigoEmpleado(), ClaveIdempotencia = claveIdempotencia
+        });
+
+    public Task<Pago[]> TraerPagosAsync(string cuenta) => _cliente.TraerPagosAsync(cuenta);
+
+    public Task<Conversion> ConvertirSaldoAsync(string cuenta, string moneda) => _cliente.ConvertirSaldoAsync(cuenta, moneda);
+
+    public Task<string[]> MonedasAsync() => _cliente.MonedasAsync();
+
     /// <summary>Anota una línea (ya formateada por la vista) en la lista de la sesión.</summary>
     public void AnotarOperacion(string linea)
     {

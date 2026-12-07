@@ -181,6 +181,32 @@ public class ClienteEureka : IDisposable
         (await PostAsync<ResultadoOperacion>(token, "api/eurekabank/transferencia",
             new SolicitudTransferencia { CuentaOrigen = origen, CuentaDestino = destino, Importe = importe, CodEmpleado = codEmpleado })).Saldo;
 
+    // ---------- Mashup ----------
+
+    /// <summary>GET api/eurekabank/agencias: agencias con coordenadas para el mapa.</summary>
+    public async Task<Agencia[]> ListarAgenciasAsync(string token) =>
+        await GetAsync<Agencia[]>(token, "api/eurekabank/agencias") ?? Array.Empty<Agencia>();
+
+    /// <summary>GET api/eurekabank/qr?codigo=: identifica al comercio del QR escaneado o escrito.</summary>
+    public Task<Comercio> IdentificarComercioAsync(string token, string codigo) =>
+        GetAsync<Comercio>(token, "api/eurekabank/qr?codigo=" + Uri.EscapeDataString(codigo));
+
+    /// <summary>POST api/eurekabank/pagoqr: debita la cuenta y acredita al comercio; devuelve el comprobante.</summary>
+    public Task<Pago> PagarQrAsync(string token, SolicitudPagoQr solicitud) =>
+        PostAsync<Pago>(token, "api/eurekabank/pagoqr", solicitud);
+
+    /// <summary>GET api/eurekabank/pagos?cuenta=: historial de pagos QR.</summary>
+    public async Task<Pago[]> TraerPagosAsync(string token, string cuenta) =>
+        await GetAsync<Pago[]>(token, "api/eurekabank/pagos?cuenta=" + Uri.EscapeDataString(cuenta)) ?? Array.Empty<Pago>();
+
+    /// <summary>GET api/eurekabank/conversion: saldo en otra moneda con la tasa de Frankfurter.</summary>
+    public Task<Conversion> ConvertirSaldoAsync(string token, string cuenta, string moneda) =>
+        GetAsync<Conversion>(token, "api/eurekabank/conversion?cuenta=" + Uri.EscapeDataString(cuenta) + "&moneda=" + Uri.EscapeDataString(moneda));
+
+    /// <summary>GET api/eurekabank/monedas: monedas disponibles para la conversión.</summary>
+    public async Task<string[]> MonedasAsync() =>
+        await GetAsync<string[]>(null, "api/eurekabank/monedas") ?? Array.Empty<string>();
+
     // ---------- HTTP ----------
 
     private Task<T> GetAsync<T>(string? token, string ruta) =>

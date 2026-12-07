@@ -23,12 +23,15 @@ public class BancoController : Controller
 
     // ---------- Movimientos ----------
 
-    /// <summary>GET /Banco/Movimientos?cuenta=00100001 (sin cuenta muestra solo el formulario).</summary>
+    /// <summary>
+    /// GET /Banco/Movimientos?cuenta=00100001 (sin cuenta muestra solo el formulario).
+    /// Con &amp;moneda=EUR también muestra el saldo convertido con la tasa de la API Frankfurter (mashup).
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Movimientos(string? cuenta)
+    public async Task<IActionResult> Movimientos(string? cuenta, string? moneda)
     {
         PrepararVista("Movimientos");
-        var modelo = new MovimientosViewModel { Cuenta = cuenta?.Trim() };
+        var modelo = new MovimientosViewModel { Cuenta = cuenta?.Trim(), Moneda = moneda?.Trim().ToUpperInvariant() };
         if (string.IsNullOrWhiteSpace(cuenta))
         {
             return View(modelo);
@@ -43,6 +46,21 @@ public class BancoController : Controller
         catch (ErrorServicioException ex)
         {
             modelo.Error = ex.Message;
+            return View(modelo);
+        }
+
+        // La conversión es un extra: si la API externa falla, la cuenta y sus movimientos se muestran igual.
+        try
+        {
+            modelo.Monedas = await _cliente.MonedasAsync();
+            if (!string.IsNullOrEmpty(modelo.Moneda))
+            {
+                modelo.Conversion = await _cliente.ConvertirSaldoAsync(Token, modelo.Cuenta!, modelo.Moneda);
+            }
+        }
+        catch (ErrorServicioException ex)
+        {
+            modelo.ErrorConversion = ex.Message;
         }
         return View(modelo);
     }

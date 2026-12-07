@@ -4,7 +4,8 @@
 const API = new URL("api/eurekabank/", location.href).href;
 const OPERACIONES = {
   Deposito: ["Depósitos", "var(--verde)"], Retiro: ["Retiros", "var(--rojo)"], Transferencia: ["Transferencias", "var(--azul)"],
-  Consulta: ["Consultas", "var(--cian)"], Movimientos: ["Movimientos", "var(--morado)"]
+  Consulta: ["Consultas", "var(--cian)"], Movimientos: ["Movimientos", "var(--morado)"],
+  PagoQR: ["Pagos QR", "var(--amarillo)"], Agencias: ["Mapa de agencias", "#14b8a6"], Conversion: ["Conversión de moneda", "#f472b6"]
 };
 const COLOR_CLIENTE = { WEB: "var(--cian)", MOVIL: "var(--verde)", ESCRITORIO: "var(--morado)", CONSOLA: "var(--amarillo)", PANEL: "var(--azul)", OTRO: "#94a3b8" };
 const CLAVE_SESION = "panel_eureka_rest";
@@ -89,6 +90,23 @@ function mostrarPanel() {
   enlace("lnkSinToken", API + "cuenta?numero=00100001");
   enlace("lnkWeb", `${location.protocol}//${location.hostname}:5088`);
   refrescar(); clearInterval(reloj); reloj = setInterval(refrescar, 3000);
+  cargarComercios();
+}
+
+/** Pestaña Comercios QR: cada comercio con la imagen PNG de su QR que genera el servidor (GET qr/imagen). */
+async function cargarComercios() {
+  try {
+    const lista = await api("GET", "comercios", null, sesion.token);
+    $("listaComercios").innerHTML = lista.map(c => `
+      <article class="comercio">
+        <img src="${API}qr/imagen?comercio=${encodeURIComponent(c.codigo)}" alt="Código QR de ${esc(c.nombre)}" width="200" height="200">
+        <h3>${esc(c.nombre)}</h3>
+        <p>RUC ${esc(c.ruc)}<br>${esc(c.direccion)}</p>
+        <code>${esc(c.contenidoQr)}</code>
+      </article>`).join("") || `<p class="tenue">No hay comercios activos.</p>`;
+  } catch (err) {
+    if (!revisarSesion(err)) $("listaComercios").innerHTML = `<p class="mal">✖ ${esc(err.message)}</p>`;
+  }
 }
 
 document.querySelectorAll(".pestana").forEach(b => b.onclick = () => {

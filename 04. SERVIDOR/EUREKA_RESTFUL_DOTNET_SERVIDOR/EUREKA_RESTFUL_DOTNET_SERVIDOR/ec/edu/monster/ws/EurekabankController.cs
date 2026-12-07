@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Data.SqlClient;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Web.Http;
 using ec.edu.monster.modelo;
 using ec.edu.monster.servicio;
@@ -64,6 +66,70 @@ namespace ec.edu.monster.ws
         public IHttpActionResult RegistrarTransferencia([FromBody] SolicitudTransferencia s) =>
             Ejecutar("Transferencia", true, () => Resultado(Requerido(s).CuentaOrigen,
                 Servicio.RegistrarTransferencia(s.CuentaOrigen, s.CuentaDestino, s.Importe, s.CodEmpleado)));
+
+        // ---------- Mashup: agencias (mapa y rutas), pagos QR y conversión de moneda ----------
+
+        /// <summary>GET api/eurekabank/agencias  →  agencias activas con latitud y longitud (el cliente calcula la ruta con OSRM)</summary>
+        [HttpGet, Route("agencias")]
+        public IHttpActionResult ListarAgencias() =>
+            Ejecutar<List<Agencia>>("Agencias", true, () => Servicio.ListarAgencias());
+
+        /// <summary>GET api/eurekabank/comercios  →  comercios con el contenido de su QR (pestaña Comercios del panel)</summary>
+        [HttpGet, Route("comercios")]
+        public IHttpActionResult ListarComercios() =>
+            Ejecutar<List<Comercio>>("Comercios", true, () => Servicio.ListarComercios());
+
+        /// <summary>GET api/eurekabank/qr?codigo=EUREKABANK|PAY|token  →  Comercio (identifica al comercio del QR escaneado)</summary>
+        [HttpGet, Route("qr")]
+        public IHttpActionResult IdentificarComercio(string codigo = null) =>
+            Ejecutar("IdentificarQR", true, () => Servicio.IdentificarComercio(codigo));
+
+        /// <summary>
+        /// GET api/eurekabank/qr/imagen?comercio=E001  →  imagen PNG del QR del comercio (para imprimirla en la caja).
+        /// No pide token: el QR es público (va pegado en el local) y solo contiene el identificador, no datos bancarios.
+        /// </summary>
+        [HttpGet, Route("qr/imagen")]
+        public HttpResponseMessage ImagenQr(string comercio = null)
+        {
+            try
+            {
+                string contenido = Servicio.ContenidoQrComercio(comercio);
+                byte[] png = new QRCoder.PngByteQRCode(new QRCoder.QRCodeGenerator().CreateQrCode(contenido, QRCoder.QRCodeGenerator.ECCLevel.M)).GetGraphic(10);
+                var respuesta = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(png) };
+                respuesta.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                return respuesta;
+            }
+            catch (ReglaNegocioException ex)
+            {
+                return Request.CreateResponse(HttpStatusCode.NotFound, new ErrorServicio(ex.Codigo, ex.Message));
+            }
+            catch (SqlException)
+            {
+                return Request.CreateResponse(HttpStatusCode.ServiceUnavailable, new ErrorServicio("ERROR_BD", "No se pudo acceder a la base de datos."));
+            }
+        }
+
+        /// <summary>
+        /// POST api/eurekabank/pagoqr  { codigoQr, cuenta, claveCuenta, importe, codEmpleado, claveIdempotencia }  →  Pago (comprobante)
+        /// Debita al cliente (011 Pago QR) y acredita al comercio (012 Cobro QR) en una transacción.
+        /// </summary>
+        [HttpPost, Route("pagoqr")]
+        public IHttpActionResult RegistrarPagoQr([FromBody] SolicitudPagoQr s) =>
+            Ejecutar("PagoQR", true, () => Servicio.RegistrarPagoQr(Requerido(s)));
+
+        /// <summary>GET api/eurekabank/pagos?cuenta=00100001  →  historial de pagos QR de la cuenta</summary>
+        [HttpGet, Route("pagos")]
+        public IHttpActionResult TraerPagos(string cuenta = null) =>
+            Ejecutar<List<Pago>>("HistorialPagos", true, () => Servicio.TraerPagos(cuenta));
+
+        /// <summary>GET api/eurekabank/conversion?cuenta=00100001&amp;moneda=EUR  →  saldo convertido con la tasa de Frankfurter</summary>
+        [HttpGet, Route("conversion")]
+        public IHttpActionResult ConvertirSaldo(string cuenta = null, string moneda = null) =>
+            Ejecutar("Conversion", true, () => Servicio.ConvertirSaldo(cuenta, moneda));
+
+        /// <summary>GET api/eurekabank/monedas  →  monedas a las que se puede convertir el saldo</summary>
+        [HttpGet, Route("monedas")]
+        public string[] Monedas() => EurekaServicio.MonedasConversion;
 
         // ---------- Apoyo ----------
 
@@ -139,6 +205,8 @@ namespace ec.edu.monster.ws
                     return HttpStatusCode.Unauthorized;
                 case "USUARIO_BLOQUEADO":
                     return (HttpStatusCode)423;
+                case "SERVICIO_EXTERNO":
+                    return HttpStatusCode.BadGateway;
                 default:
                     return HttpStatusCode.Conflict;
             }

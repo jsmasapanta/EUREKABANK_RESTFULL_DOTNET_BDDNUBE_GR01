@@ -1,7 +1,7 @@
 ﻿# ===================================================================
 #  Crea la base EUREKABANK_REST y el login monster en SQL Server de AWS RDS
 #  (o en un SQL Server local).
-#  Ejecuta en orden: 01_Crea_BD.sql, 02_Carga_Datos.sql, 03_Crea_Login_monster.sql
+#  Ejecuta en orden: 01_Crea_BD.sql, 02_Carga_Datos.sql, 03_Crea_Login_monster.sql y 05_Mashup.sql
 #
 #  Uso con AWS RDS (usuario maestro "admin" creado en la consola de AWS):
 #    $env:SQLCMDPASSWORD = "<clave de admin>"
@@ -21,10 +21,10 @@ param(
 $autenticacion = if ($Usuario) { @('-U', $Usuario) } else { @('-E') }
 
 $ErrorActionPreference = 'Stop'
-$scripts = '01_Crea_BD.sql', '02_Carga_Datos.sql', '03_Crea_Login_monster.sql'
+$scripts = '01_Crea_BD.sql', '02_Carga_Datos.sql', '03_Crea_Login_monster.sql', '05_Mashup.sql'
 
 if (-not (Get-Command sqlcmd -ErrorAction SilentlyContinue)) {
-    throw 'No se encontró sqlcmd. Ejecute los 3 scripts a mano en SQL Server Management Studio (en ese orden).'
+    throw 'No se encontró sqlcmd. Ejecute los 4 scripts a mano en SQL Server Management Studio (en ese orden).'
 }
 
 foreach ($s in $scripts) {

@@ -3,10 +3,13 @@
     string? opcion = ViewData["Opcion"] as string;
     var menu = new[]
     {
-        (Accion: "Movimientos", Texto: "Movimientos", Icono: "≡", Clase: "consulta"),
-        (Accion: "Deposito", Texto: "Depósito", Icono: "+", Clase: "deposito"),
-        (Accion: "Retiro", Texto: "Retiro", Icono: "−", Clase: "retiro"),
-        (Accion: "Transferencia", Texto: "Transferencia", Icono: "⇄", Clase: "transferencia")
+        (Controlador: "Banco", Accion: "Movimientos", Texto: "Movimientos", Icono: "≡", Clase: "consulta"),
+        (Controlador: "Banco", Accion: "Deposito", Texto: "Depósito", Icono: "+", Clase: "deposito"),
+        (Controlador: "Banco", Accion: "Retiro", Texto: "Retiro", Icono: "−", Clase: "retiro"),
+        (Controlador: "Banco", Accion: "Transferencia", Texto: "Transferencia", Icono: "⇄", Clase: "transferencia"),
+        // Mashup (taller del Ing. Campaña): pagos QR y mapa de agencias con rutas.
+        (Controlador: "Mashup", Accion: "PagoQr", Texto: "Pagar con QR", Icono: "▣", Clase: "qr"),
+        (Controlador: "Mashup", Accion: "Agencias", Texto: "Agencias", Icono: "⌖", Clase: "agencias")
     };
 }
 <!DOCTYPE html>
@@ -17,6 +20,7 @@
     <title>@ViewData["Title"] · EurekaBank Monster</title>
     @* El modo oscuro se aplica antes de pintar la página para que no parpadee. *@
     <script>try { if (localStorage.getItem('tema') === 'oscuro') document.documentElement.dataset.tema = 'oscuro'; } catch (e) { }</script>
+    @await RenderSectionAsync("Estilos", required: false)
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
@@ -33,7 +37,7 @@
                 <nav>
                     @foreach (var item in menu)
                     {
-                        <a asp-controller="Banco" asp-action="@item.Accion"
+                        <a asp-controller="@item.Controlador" asp-action="@item.Accion"
                            class="menu-item item-@item.Clase @(item.Accion == opcion ? "activo" : "")">
                             <span class="menu-simbolo">@item.Icono</span> @item.Texto
                         </a>

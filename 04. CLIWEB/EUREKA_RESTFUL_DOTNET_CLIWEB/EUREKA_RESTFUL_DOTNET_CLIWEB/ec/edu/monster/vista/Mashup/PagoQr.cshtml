@@ -1,0 +1,121 @@
+@model PagoQrViewModel
+@{
+    ViewData["Title"] = "Pagar con QR";
+}
+
+<div class="tema-qr">
+    <h1 class="titulo">Pagar con QR</h1>
+    <p class="ayuda">Escanee el código QR del comercio, indique el importe y autorice el pago con la clave de la cuenta.
+        <a asp-action="Pagos" class="enlace">Ver historial de pagos →</a></p>
+
+    <div class="columnas">
+        <section class="tarjeta">
+            @if (Model.Comercio == null)
+            {
+                @* Paso 1: leer el QR. La cámara del navegador solo funciona en https o en localhost. *@
+                <h2 class="paso">1. Escanear el código del comercio</h2>
+                <div id="lector" class="lector-qr"></div>
+                <div class="botones-qr">
+                    <button type="button" class="boton boton-color" id="btnCamara">📷 Usar la cámara</button>
+                    <label class="boton boton-secundario">🖼 Subir foto del QR<input type="file" id="archivoQr" accept="image/*" hidden /></label>
+                </div>
+                <p class="ayuda pequena" id="avisoCamara"></p>
+
+                <form asp-action="PagoQr" method="get" id="formCodigo" autocomplete="off">
+                    <label for="Codigo">O escriba el código del QR</label>
+                    <input id="Codigo" name="codigo" value="@Model.Codigo" placeholder="EUREKABANK|PAY|a3f15d8e-…" />
+                    <button type="submit" class="boton boton-color ancho">IDENTIFICAR COMERCIO</button>
+                </form>
+            }
+            else
+            {
+                @* Paso 2: el comercio ya está identificado por el servidor; se piden cuenta, clave e importe. *@
+                var co = Model.Comercio;
+                <h2 class="paso">2. Datos del pago</h2>
+                <div class="comercio-qr">
+                    <div class="comercio-icono">🏪</div>
+                    <div>
+                        <strong>@co.Nombre</strong>
+                        <span>RUC @co.Ruc · @co.Direccion</span>
+                    </div>
+                </div>
+                <form asp-action="Pagar" method="post" autocomplete="off" onsubmit="return confirmarPago()">
+                    <input type="hidden" name="Codigo" value="@Model.Codigo" />
+                    <input type="hidden" name="ClaveIdempotencia" value="@Model.ClaveIdempotencia" />
+
+                    <label for="Cuenta">Cuenta de origen</label>
+                    <input id="Cuenta" name="Cuenta" value="@Model.Cuenta" inputmode="numeric" placeholder="Ej.: 00100001" autofocus />
+
+                    <label for="ClaveCuenta">Clave de la cuenta (6 dígitos)</label>
+                    <input id="ClaveCuenta" name="ClaveCuenta" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off" />
+
+                    <label for="Importe">Importe en dólares</label>
+                    <input id="Importe" name="Importe" value="@Model.Importe" inputmode="decimal" placeholder="Ej.: 45.50" />
+
+                    <button type="submit" class="boton boton-color ancho">PAGAR A @co.Nombre.ToUpperInvariant()</button>
+                </form>
+                <a asp-action="PagoQr" class="enlace">← Escanear otro código</a>
+            }
+
+            <hr />
+            @if (!string.IsNullOrEmpty(Model.Error))
+            {
+                <div class="resultado error"><strong>No se pudo completar</strong><p>@Model.Error</p></div>
+            }
+            else
+            {
+                <div class="resultado vacio"><strong>—</strong></div>
+            }
+        </section>
+
+        <aside class="historial">
+            <h2>¿Cómo funciona?</h2>
+            <ul>
+                <li>El QR solo tiene <code>EUREKABANK|PAY|</code> y un identificador: ni cuenta, ni saldo, ni claves.</li>
+                <li>El servidor identifica al comercio y valida la clave de la cuenta y el saldo.</li>
+                <li>Se debita la cuenta (Pago QR, 011) y se acredita al comercio (Cobro QR, 012) en una sola transacción en AWS.</li>
+                <li>Si el formulario se envía dos veces, el pago no se cobra de nuevo.</li>
+            </ul>
+        </aside>
+    </div>
+</div>
+
+@if (Model.Comprobante != null)
+{
+    var p = Model.Comprobante;
+    <div class="velo" id="comprobante">
+        <section class="comprobante tema-qr">
+            <header>
+                <div class="comp-ok">✓</div>
+                <strong>Pago QR aprobado</strong>
+                <span>MONSTER · EUREKA BANK</span>
+            </header>
+            <div class="comp-monto">
+                <span>IMPORTE PAGADO</span>
+                <strong>− $ @Formato.Dinero(p.Importe)</strong>
+            </div>
+            <div class="comp-sello">APROBADO</div>
+            <dl>
+                <dt>Referencia</dt><dd>@p.Referencia</dd>
+                <dt>Comercio</dt><dd>@p.Comercio · RUC @p.Ruc</dd>
+                <dt>Cuenta</dt><dd>@Formato.NumeroTarjeta(p.Cuenta) · @p.Cliente</dd>
+                <dt>Movimiento N.º</dt><dd>@p.Movimiento</dd>
+                <dt>Fecha y hora</dt><dd>@p.Fecha.ToString("dd/MM/yyyy · HH:mm:ss")</dd>
+                <dt>Empleado</dt><dd>@p.Empleado · @ViewData["Nombre"]</dd>
+                @if (p.SaldoCuenta != null)
+                {
+                    <dt>Nuevo saldo</dt><dd class="comp-saldo">$ @Formato.Dinero(p.SaldoCuenta.Value)</dd>
+                }
+            </dl>
+            <footer>
+                <button type="button" class="boton comp-imprimir" onclick="window.print()">🖨 Imprimir / PDF</button>
+                <a class="boton boton-color" asp-action="PagoQr">Nuevo pago</a>
+            </footer>
+        </section>
+    </div>
+}
+
+@section Scripts {
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script src="~/js/pagoqr.js" asp-append-version="true"></script>
+}

@@ -26,7 +26,30 @@ public class ComprobantePage : ContentPage
         if (destino != null) filas.Add(("Cuenta destino", Formato.NumeroTarjeta(destino).Replace("  ", " ")));
         filas.Add(("Fecha y hora", fecha.ToString("dd/MM/yyyy · HH:mm:ss")));
         filas.Add(("Empleado", empleado));
+        Construir(titulo, color, tipo == TipoOperacion.Deposito, simbolo, importe, filas, saldo, "Nueva operación");
+    }
 
+    /// <summary>Comprobante del pago QR (mashup): debita la cuenta del cliente y acredita al comercio.</summary>
+    public ComprobantePage(Pago pago)
+    {
+        BackgroundColor = Color.FromRgba(8, 46, 84, 140);
+        var filas = new List<(string, string)>
+        {
+            ("Referencia", pago.Referencia),
+            ("Comercio", pago.Comercio),
+            ("RUC", pago.Ruc),
+            ("Cuenta", Formato.NumeroTarjeta(pago.Cuenta).Replace("  ", " ")),
+            ("Titular", pago.Cliente),
+            ("Movimiento N.º", pago.Movimiento.ToString()),
+            ("Fecha y hora", pago.Fecha.ToString("dd/MM/yyyy · HH:mm:ss")),
+            ("Empleado", pago.Empleado)
+        };
+        Construir("Pago QR aprobado", Color.FromArgb("#D97706"), false, "$", pago.Importe, filas, pago.SaldoCuenta ?? 0, "Nuevo pago");
+    }
+
+    private void Construir(string titulo, Color color, bool ingreso, string simbolo, decimal importe,
+                           List<(string, string)> filas, decimal saldo, string textoCerrar)
+    {
         var detalle = new VerticalStackLayout { Spacing = 0, Padding = new Thickness(20, 6) };
         foreach (var (etiqueta, valor) in filas)
         {
@@ -49,7 +72,7 @@ public class ComprobantePage : ContentPage
                  + string.Join("\n", filas.Select(f => f.Item1 + ": " + f.Item2))
                  + $"\nNuevo saldo: {simbolo} {Formato.Dinero(saldo)}"
         });
-        var cerrar = new Button { Text = "Nueva operación", BackgroundColor = color, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 10 };
+        var cerrar = new Button { Text = textoCerrar, BackgroundColor = color, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 10 };
         cerrar.Clicked += async (s, e) => await Navigation.PopModalAsync();
         var botones = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 10, Padding = new Thickness(20, 8, 20, 20) };
         botones.Add(compartir, 0, 0);
@@ -85,7 +108,7 @@ public class ComprobantePage : ContentPage
                 Children =
                 {
                     new Label { Text = "IMPORTE", FontSize = 11, TextColor = Tema.Recurso("TextoSuave"), HorizontalTextAlignment = TextAlignment.Center },
-                    new Label { Text = (tipo == TipoOperacion.Deposito ? "+ " : "− ") + simbolo + " " + Formato.Dinero(importe), FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = color, HorizontalTextAlignment = TextAlignment.Center }
+                    new Label { Text = (ingreso ? "+ " : "− ") + simbolo + " " + Formato.Dinero(importe), FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = color, HorizontalTextAlignment = TextAlignment.Center }
                 }
             }
         };

@@ -1,0 +1,46 @@
+@model AgenciasViewModel
+@{
+    ViewData["Title"] = "Agencias";
+}
+
+@section Estilos {
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+}
+
+<div class="tema-agencias">
+    <h1 class="titulo">Agencias y rutas</h1>
+    <p class="ayuda">Ubíquese en el mapa, elija una agencia de EurekaBank y compare las rutas para llegar. Mapa: OpenStreetMap · Rutas: OSRM.</p>
+
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <p class="mensaje-error izquierda">@Model.Error</p>
+    }
+    else
+    {
+        <div class="mapa-rejilla">
+            <section class="tarjeta mapa-tarjeta">
+                <div class="mapa-barra">
+                    <button type="button" class="boton boton-color" id="btnUbicacion">📍 Usar mi ubicación</button>
+                    <button type="button" class="boton boton-secundario" id="btnCercana" disabled>🏦 Agencia más cercana</button>
+                    <span class="ayuda pequena" id="avisoMapa">O haga clic en el mapa para marcar desde dónde sale.</span>
+                </div>
+                <div id="mapa" class="mapa"></div>
+            </section>
+
+            <aside class="tarjeta panel-rutas">
+                <h2>Agencias</h2>
+                <ul class="lista-agencias" id="listaAgencias"></ul>
+                <h2>Rutas <small id="destinoRuta"></small></h2>
+                <div id="rutas"><p class="ayuda">Marque su ubicación y elija una agencia.</p></div>
+                <div id="agenciaDetalle"></div>
+                <details id="indicaciones" hidden><summary>Indicaciones de la mejor ruta</summary><ol id="pasos"></ol></details>
+            </aside>
+        </div>
+        <script type="application/json" id="datosAgencias">@Json.Serialize(Model.Agencias)</script>
+    }
+</div>
+
+@section Scripts {
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="~/js/agencias.js" asp-append-version="true"></script>
+}

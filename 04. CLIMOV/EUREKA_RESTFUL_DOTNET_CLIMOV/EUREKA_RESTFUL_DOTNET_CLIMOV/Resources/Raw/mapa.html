@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Agencias EurekaBank</title>
+<!-- Mashup del cliente móvil: agencias de EurekaBank (API REST) + mapa de OpenStreetMap (Leaflet) + rutas de OSRM.
+     La app (AgenciasPage) reemplaza el marcador de datos con las agencias y llama a ponerOrigen() con el GPS de la tablet. -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root { --verde: #0f766e; --azul: #0d6efd; --texto: #212529; --suave: #6c757d; --fondo: #f2f5f9; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", sans-serif; color: var(--texto); background: var(--fondo); }
+  body { display: flex; flex-direction: column; }
+  #mapa { flex: 1 1 58%; min-height: 260px; }
+  #panel { flex: 1 1 42%; overflow: auto; padding: 10px 12px; }
+  h2 { font-size: 15px; margin: 8px 0 6px; color: var(--verde); }
+  h2 small { color: var(--suave); font-weight: 400; }
+  .item { width: 100%; text-align: left; background: #fff; border: 2px solid transparent; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font: inherit; color: inherit; }
+  .item span { display: block; color: var(--suave); font-size: 12px; }
+  .item.activa { border-color: var(--verde); }
+  .chip { background: var(--verde); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; }
+  .chip.mejor { background: var(--azul); }
+  .ficha { background: #fff; border-left: 4px solid var(--verde); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .ficha span { display: block; color: var(--suave); margin-top: 2px; }
+  .aviso { color: var(--suave); font-size: 13px; margin: 6px 0; }
+  .error { color: #c0392b; font-size: 13px; }
+  ol { padding-left: 20px; font-size: 13px; }
+  .pin { font-size: 26px; line-height: 30px; text-align: center; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<div id="panel">
+  <p class="aviso" id="aviso">Toque "Mi ubicación" o toque el mapa para marcar desde dónde sale.</p>
+  <h2>Agencias</h2>
+  <div id="lista"></div>
+  <h2>Rutas <small id="destino"></small></h2>
+  <div id="rutas"><p class="aviso">Marque su ubicación y elija una agencia.</p></div>
+  <div id="ficha"></div>
+  <details id="indicaciones" hidden><summary>Indicaciones de la mejor ruta</summary><ol id="pasos"></ol></details>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const agencias = /*AGENCIAS*/[];
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let mapa, origen = null, yo = null, destino = null, capas = [], rutas = [], marcadores = [];
+
+if (typeof L === 'undefined') {
+  $('aviso').textContent = 'No se pudo cargar el mapa: revise la conexión a internet de la tablet.';
+} else {
+  mapa = L.map('mapa').setView([-0.25, -78.47], 11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(mapa);
+  const banco = L.divIcon({ className: 'pin', html: '🏦', iconSize: [34, 34], iconAnchor: [17, 30] });
+  marcadores = agencias.map(a => L.marker([a.latitud, a.longitud], { icon: banco }).addTo(mapa)
+    .bindPopup('<b>' + esc(a.nombre) + '</b><br>' + esc(a.direccion)).on('click', () => elegir(a)));
+  if (marcadores.length) mapa.fitBounds(L.featureGroup(marcadores).getBounds().pad(0.15));
+  mapa.on('click', e => ponerOrigen(e.latlng.lat, e.latlng.lng, 'Ubicación marcada en el mapa.'));
+  lista();
+}
+
+function km(a, b) {
+  const r = 6371, rad = x => x * Math.PI / 180, dLat = rad(b.lat - a.lat), dLon = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * r * Math.asin(Math.sqrt(h));
+}
+const distancia = a => origen ? km(origen, { lat: a.latitud, lng: a.longitud }) : null;
+
+function lista() {
+  const orden = agencias.slice();
+  if (origen) orden.sort((x, y) => distancia(x) - distancia(y));
+  $('lista').innerHTML = orden.map((a, i) => `<button class="item ${destino && destino.codigo === a.codigo ? 'activa' : ''}" data-c="${esc(a.codigo)}">
+      <b>${esc(a.nombre)}</b>${origen && i === 0 ? ' <span class="chip" style="display:inline">más cercana</span>' : ''}
+      <span>${esc(a.ciudad)}${origen ? ' · ' + distancia(a).toFixed(1) + ' km en línea recta' : ''}</span></button>`).join('');
+  document.querySelectorAll('#lista .item').forEach(b => b.onclick = () => elegir(agencias.find(a => a.codigo === b.dataset.c)));
+}
+
+/** La llama la app con el GPS de la tablet (o el toque en el mapa). */
+function ponerOrigen(lat, lng, texto) {
+  origen = L.latLng(lat, lng);
+  const icono = L.divIcon({ className: 'pin', html: '🧍', iconSize: [30, 30], iconAnchor: [15, 28] });
+  if (yo) yo.setLatLng(origen); else yo = L.marker(origen, { icon: icono }).addTo(mapa).bindPopup('Usted está aquí');
+  yo.openPopup();
+  $('aviso').textContent = texto;
+  lista();
+  if (destino) calcular();
+}
+
+/** La llama la app con el botón "Más cercana". */
+function agenciaCercana() {
+  if (!origen) { $('aviso').textContent = 'Primero marque su ubicación.'; return; }
+  elegir(agencias.reduce((m, a) => distancia(a) < distancia(m) ? a : m));
+}
+
+function elegir(a) {
+  destino = a;
+  $('destino').textContent = 'a ' + a.nombre;
+  $('ficha').innerHTML = `<div class="ficha"><b>${esc(a.nombre)}</b><span>${esc(a.direccion)}, ${esc(a.ciudad)}</span>
+    <span>☎ ${esc(a.telefono || 'No disponible')}</span><span>🕘 ${esc(a.horario || '—')}</span><span>🛎 ${esc(a.servicios || '—')}</span></div>`;
+  marcadores[agencias.indexOf(a)].openPopup();
+  lista();
+  if (origen) calcular(); else $('rutas').innerHTML = '<p class="aviso">Ahora marque su ubicación.</p>';
+}
+
+async function calcular() {
+  $('rutas').innerHTML = '<p class="aviso">Calculando rutas con OSRM…</p>';
+  try {
+    const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + origen.lng + ',' + origen.lat + ';' + destino.longitud + ',' + destino.latitud
+      + '?alternatives=true&overview=full&geometries=geojson&steps=true');
+    const j = await r.json();
+    if (j.code !== 'Ok' || !j.routes.length) throw new Error(j.message || 'sin rutas');
+    rutas = j.routes;
+    pintar(mejor());
+  } catch (e) {
+    $('rutas').innerHTML = '<p class="error">No se pudo calcular la ruta con OSRM (' + esc(e.message) + ').</p>';
+  }
+}
+const mejor = () => rutas.reduce((m, r, i) => (r.duration < rutas[m].duration || (r.duration === rutas[m].duration && r.distance < rutas[m].distance)) ? i : m, 0);
+
+function pintar(elegida) {
+  capas.forEach(c => mapa.removeLayer(c));
+  const m = mejor();
+  capas = rutas.map((r, i) => L.geoJSON(r.geometry, { style: { color: i === elegida ? '#0d6efd' : '#8a94a6', weight: i === elegida ? 7 : 5, opacity: i === elegida ? .9 : .6, dashArray: i === elegida ? null : '8 8' } }).addTo(mapa));
+  capas[elegida].bringToFront();
+  mapa.fitBounds(capas[elegida].getBounds().pad(0.2));
+  $('rutas').innerHTML = rutas.map((r, i) => `<button class="item ${i === elegida ? 'activa' : ''}" data-i="${i}">
+      <b>Ruta ${i + 1}</b>${i === m ? ' <span class="chip mejor" style="display:inline">Mejor ruta</span>' : ''}
+      <span>${(r.distance / 1000).toFixed(1)} km · ${Math.round(r.duration / 60)} min</span></button>`).join('')
+    + (rutas.length === 1 ? '<p class="aviso">OSRM no encontró rutas alternativas para este trayecto.</p>' : '');
+  document.querySelectorAll('#rutas .item').forEach(b => b.onclick = () => pintar(+b.dataset.i));
+  const giros = { left: 'a la izquierda', right: 'a la derecha', 'slight left': 'levemente a la izquierda', 'slight right': 'levemente a la derecha', straight: 'recto', uturn: 'en U' };
+  const texto = s => {
+    const via = s.name ? ' por ' + s.name : '', g = giros[s.maneuver.modifier] || '';
+    switch (s.maneuver.type) {
+      case 'depart': return 'Salga' + via;
+      case 'arrive': return 'Llegó a ' + destino.nombre;
+      case 'turn': case 'end of road': return 'Gire ' + g + via;
+      case 'roundabout': case 'rotary': return 'En el redondel tome la salida ' + (s.maneuver.exit || '') + via;
+      default: return 'Continúe ' + g + via;
+    }
+  };
+  $('pasos').innerHTML = rutas[elegida].legs.flatMap(l => l.steps).map(s => '<li>' + esc(texto(s)) + ' <small>' + (s.distance >= 1000 ? (s.distance / 1000).toFixed(1) + ' km' : Math.round(s.distance) + ' m') + '</small></li>').join('');
+  $('indicaciones').hidden = false;
+}
+</script>
+</body>
+</html>

@@ -16,6 +16,12 @@ public class MovimientosViewModel
     public Cuenta? Datos { get; set; }
     public IList<Movimiento> Movimientos { get; set; } = new List<Movimiento>();
     public string? Error { get; set; }
+
+    /// <summary>Mashup: moneda elegida para ver el saldo convertido (API Frankfurter) y su resultado.</summary>
+    public string? Moneda { get; set; }
+    public Conversion? Conversion { get; set; }
+    public string? ErrorConversion { get; set; }
+    public IList<string> Monedas { get; set; } = new List<string>();
 }
 
 /// <summary>Datos de la pantalla de depósito, retiro o transferencia (solo get/set).</summary>

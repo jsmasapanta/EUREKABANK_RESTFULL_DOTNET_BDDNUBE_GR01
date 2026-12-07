@@ -19,7 +19,7 @@ namespace ec.edu.monster.servicio
         public static readonly string[] Clientes = { "WEB", "MOVIL", "ESCRITORIO", "CONSOLA", "PANEL", "OTRO" };
 
         /// <summary>Operaciones bancarias que se cuentan por tipo (login y cierre de sesión solo quedan como eventos).</summary>
-        public static readonly string[] Operaciones = { "Deposito", "Retiro", "Transferencia", "Consulta", "Movimientos" };
+        public static readonly string[] Operaciones = { "Deposito", "Retiro", "Transferencia", "Consulta", "Movimientos", "PagoQR", "Agencias", "Conversion" };
 
         private static readonly Lazy<MonitorServidor> _instancia =
             new Lazy<MonitorServidor>(() => new MonitorServidor());

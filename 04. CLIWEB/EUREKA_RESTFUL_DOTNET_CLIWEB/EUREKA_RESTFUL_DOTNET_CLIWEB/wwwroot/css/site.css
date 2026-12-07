@@ -397,3 +397,60 @@ hr { border: 0; border-top: 1px solid var(--borde); margin: 24px 0 16px; }
     .tb-numero { font-size: 21px; }
     .barra-estado { justify-content: flex-start; margin-top: 0; }
 }
+
+/* ===================== Mashup: pagos QR, mapa de agencias y conversión ===================== */
+:root { --qr: #d97706; --agencias: #0f766e; }
+.tema-qr { --color: var(--qr); }
+.tema-agencias { --color: var(--agencias); }
+.menu-item.activo.item-qr { background: var(--qr); }
+.menu-item.activo.item-agencias { background: var(--agencias); }
+
+.boton-secundario { background: var(--tarjeta); color: var(--color); border: 2px solid var(--color); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.enlace { color: var(--color); font-weight: 600; text-decoration: none; }
+.enlace:hover { text-decoration: underline; }
+.pequena { font-size: 13px; margin: 8px 0; }
+.paso { font-size: 18px; color: var(--color); margin: 14px 0 10px; }
+
+/* Pago QR */
+.lector-qr { width: 100%; max-width: 420px; min-height: 40px; border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
+.botones-qr { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.comercio-qr { display: flex; gap: 14px; align-items: center; padding: 14px; border: 2px dashed var(--color); border-radius: 10px; margin-bottom: 8px; }
+.comercio-qr strong { display: block; font-size: 18px; }
+.comercio-qr span { color: var(--texto-suave); font-size: 14px; }
+.comercio-icono { font-size: 34px; }
+.historial code { font-size: 12px; }
+
+/* Conversión de moneda */
+.conversion { margin: 16px 0; padding-top: 14px; }
+.fila-conversion { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fila-conversion label { font-weight: 700; margin: 0; }
+.fila-conversion select { font-size: 16px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--borde); background: var(--campo); color: var(--texto); }
+.conversion-valor { margin: 12px 0 0; }
+.conversion-valor strong { display: block; font-size: 26px; color: var(--consulta); }
+.conversion-valor span { color: var(--texto-suave); font-size: 13px; }
+
+/* Mapa de agencias */
+.mapa-rejilla { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.mapa-tarjeta { padding: 14px; }
+.mapa-barra { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.mapa { height: 560px; border-radius: 8px; border: 1px solid var(--borde); }
+.panel-rutas { padding: 14px 18px; max-height: 640px; overflow: auto; }
+.panel-rutas h2 { font-size: 16px; margin: 10px 0 8px; color: var(--color); }
+.panel-rutas h2 small { color: var(--texto-suave); font-weight: 400; }
+.lista-agencias { list-style: none; margin: 0; padding: 0; }
+.lista-agencias button, .ruta { width: 100%; text-align: left; background: var(--fila); color: var(--texto); border: 2px solid transparent; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; font: inherit; }
+.lista-agencias button span, .ruta span { display: block; color: var(--texto-suave); font-size: 13px; }
+.lista-agencias button.activa, .ruta.activa { border-color: var(--color); }
+.lista-agencias button .chip-cercana, .ruta .chip-mejor { display: inline-block; background: var(--color); color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+.ruta .chip-mejor { background: var(--consulta); }
+.agencia-ficha { margin-top: 10px; padding: 10px; border-left: 4px solid var(--color); background: var(--fila); border-radius: 6px; }
+.agencia-ficha strong, .agencia-ficha span { display: block; }
+.agencia-ficha span { font-size: 13px; color: var(--texto-suave); margin-top: 3px; }
+#indicaciones { margin-top: 10px; }
+#indicaciones ol { padding-left: 20px; font-size: 13px; }
+#indicaciones small { color: var(--texto-suave); }
+.pin-banco, .pin-yo { font-size: 26px; line-height: 30px; text-align: center; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+@media (max-width: 800px) {
+    .mapa-rejilla { grid-template-columns: 1fr; }
+    .mapa { height: 380px; }
+}
